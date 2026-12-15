@@ -4,19 +4,42 @@ package com.renpymanual
 import android.content.Context
 import android.net.Uri
 import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
+
+data class ExtractedGame(
+    val rootDir: File,
+    val rpyFiles: Map<String, String>
+)
 
 object GameArchiveManager {
 
-    fun extractRpyFiles(
+    fun extractGame(
         context: Context,
         uri: Uri
-    ): Map<String, String> {
+    ): ExtractedGame {
 
-        val result = mutableMapOf<String, String>()
+        val rootDir = File(
+            context.cacheDir,
+            "renpy_manual_game"
+        )
+
+        if (rootDir.exists()) {
+            rootDir.deleteRecursively()
+        }
+
+        if (!rootDir.mkdirs()) {
+            throw Exception("İş qovluğu yaradıla bilmədi.")
+        }
+
+        val rpyFiles = mutableMapOf<String, String>()
+
+        var entryCount = 0
+        var totalBytes = 0L
 
         val input = context.contentResolver.openInputStream(uri)
-            ?: throw Exception("Oyun faylı açıla bilmədi.")
+            ?: throw Exception("ZIP faylı açıla bilmədi.")
 
         ZipInputStream(BufferedInputStream(input)).use { zip ->
 
@@ -24,15 +47,52 @@ object GameArchiveManager {
 
             while (entry != null) {
 
-                if (
-                    !entry.isDirectory &&
-                    entry.name.endsWith(".rpy", ignoreCase = true)
-                ) {
+                entryCount++
 
-                    val content = zip.readBytes()
-                        .toString(Charsets.UTF_8)
+                if (entryCount > 20000) {
+                    throw Exception("ZIP daxilində həddindən artıq fayl var.")
+                }
 
-                    result[entry.name] = content
+                val outputFile = File(rootDir, entry.name)
+                val canonicalRoot = rootDir.canonicalPath + File.separator
+                val canonicalOutput = outputFile.canonicalPath
+
+                if (!canonicalOutput.startsWith(canonicalRoot)) {
+                    throw Exception("ZIP daxilində təhlükəli fayl yolu aşkarlandı.")
+                }
+
+                if (entry.isDirectory) {
+                    outputFile.mkdirs()
+                } else {
+
+                    outputFile.parentFile?.mkdirs()
+
+                    FileOutputStream(outputFile).use { output ->
+
+                        val buffer = ByteArray(8192)
+                        var count: Int
+
+                        while (zip.read(buffer).also { count = it } != -1) {
+
+                            totalBytes += count
+
+                            if (totalBytes > 1024L * 1024L * 1024L) {
+                                throw Exception("ZIP ölçüsü 1 GB limitini keçir.")
+                            }
+
+                            output.write(buffer, 0, count)
+                        }
+                    }
+
+                    if (entry.name.endsWith(".rpy", ignoreCase = true)) {
+                        val relativePath = rootDir.toPath()
+                            .relativize(outputFile.toPath())
+                            .toString()
+                            .replace(File.separatorChar, '/')
+
+                        rpyFiles[relativePath] =
+                            outputFile.readText(Charsets.UTF_8)
+                    }
                 }
 
                 zip.closeEntry()
@@ -40,13 +100,18 @@ object GameArchiveManager {
             }
         }
 
-        if (result.isEmpty()) {
+        if (rpyFiles.isEmpty()) {
+            rootDir.deleteRecursively()
+
             throw Exception(
                 "ZIP daxilində .rpy faylı tapılmadı. " +
-                "Əvvəlcə .rpyc fayllarını dekompilyasiya etmək lazımdır."
+                "Bu versiya hələ yalnız .rpy mənbə fayllarını dəstəkləyir."
             )
         }
 
-        return result
+        return ExtractedGame(
+            rootDir = rootDir,
+            rpyFiles = rpyFiles
+        )
     }
 }
