@@ -8,6 +8,11 @@ import java.util.zip.ZipOutputStream
 
 object GameArchiveWriter {
 
+    /**
+     * Oyun qovluğundakı bütün faylları ZIP-ə yığır.
+     * Tərcümə edilmiş .rpy fayllarını yeni mətnlə əvəz edir.
+     * Digər faylları olduğu kimi saxlayır.
+     */
     fun createTranslatedZip(
         rootDir: File,
         translatedFiles: Map<String, String>,
@@ -18,15 +23,15 @@ object GameArchiveWriter {
             throw Exception("Oyun qovluğu tapılmadı.")
         }
 
+        val files = rootDir.walkTopDown()
+            .filter { it.isFile }
+            .toList()
+
+        if (files.isEmpty()) {
+            throw Exception("Oyun qovluğu boşdur.")
+        }
+
         ZipOutputStream(output).use { zip ->
-
-            val files = rootDir.walkTopDown()
-                .filter { it.isFile }
-                .toList()
-
-            if (files.isEmpty()) {
-                throw Exception("Oyun qovluğu boşdur.")
-            }
 
             for (file in files) {
 
@@ -37,16 +42,23 @@ object GameArchiveWriter {
 
                 if (relativePath.isBlank()) continue
 
-                zip.putNextEntry(ZipEntry(relativePath))
+                val zipEntry = ZipEntry(relativePath)
 
-                val translated = translatedFiles[relativePath]
+                zip.putNextEntry(zipEntry)
+
+                val translatedText = translatedFiles[relativePath]
 
                 if (
-                    translated != null &&
+                    translatedText != null &&
                     relativePath.endsWith(".rpy", ignoreCase = true)
                 ) {
-                    zip.write(translated.toByteArray(Charsets.UTF_8))
+
+                    zip.write(
+                        translatedText.toByteArray(Charsets.UTF_8)
+                    )
+
                 } else {
+
                     file.inputStream().use { input ->
                         input.copyTo(zip)
                     }
