@@ -1,6 +1,7 @@
 
 package com.renpymanual
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -21,33 +24,38 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                TranslatorScreen()
+                TranslatorScreen(
+                    onExtract = { uri ->
+                        GameArchiveManager.extractRpyFiles(this, uri)
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun TranslatorScreen() {
+fun TranslatorScreen(
+    onExtract: suspend (Uri) -> Map<String, String>
+) {
 
-    var gameName by remember { mutableStateOf("Oyun seçilməyib") }
+    var gameUri by remember { mutableStateOf<Uri?>(null) }
+    var originalFiles by remember {
+        mutableStateOf<Map<String, String>>(emptyMap())
+    }
+    var extractedTexts by remember {
+        mutableStateOf<List<RenPyText>>(emptyList())
+    }
     var status by remember { mutableStateOf("Hazırdır") }
+    var loading by remember { mutableStateOf(false) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val gamePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            gameName = uri.lastPathSegment ?: "Oyun seçildi"
-            status = "Oyun faylı seçildi"
-        }
-    }
-
-    val excelPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            status = "Excel faylı seçildi"
-        }
+        gameUri = uri
+        status = if (uri != null) "Oyun seçildi" else "Oyun seçilmədi"
     }
 
     val excelSaver = rememberLauncherForActivityResult(
@@ -56,7 +64,23 @@ fun TranslatorScreen() {
         )
     ) { uri ->
         if (uri != null) {
-            status = "Excel faylı üçün yer seçildi"
+            loading = true
+            status = "Excel yaradılır..."
+
+            val currentTexts = extractedTexts
+
+            if (currentTexts.isNotEmpty()) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        ExcelManager.createExcel(currentTexts, it)
+                    }
+                    status = "Excel uğurla yaradıldı!"
+                } catch (e: Exception) {
+                    status = "Excel xətası: ${e.message}"
+                }
+            }
+
+            loading = false
         }
     }
 
@@ -72,54 +96,65 @@ fun TranslatorScreen() {
         ) {
 
             Text(
-                text = "RenPy Manual Translator",
+                "RenPy Manual Translator",
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            Text(
-                text = "English → Turkish",
-                style = MaterialTheme.typography.titleMedium
-            )
+            Text("English → Turkish")
 
             HorizontalDivider()
-
-            Text("1. Ren'Py oyunu")
 
             Button(
                 onClick = {
                     gamePicker.launch(
                         arrayOf(
                             "application/zip",
-                            "application/vnd.android.package-archive",
                             "application/octet-stream"
                         )
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Oyun seç")
+                Text("Oyun ZIP seç")
             }
 
-            Text(gameName)
-
-            HorizontalDivider()
-
-            Text("2. Mətnləri çıxart")
-
             Button(
+                enabled = gameUri != null && !loading,
                 onClick = {
-                    status = "Mətn çıxarma modulu hazırlanır"
+                    val selectedUri = gameUri ?: return@Button
+
+                    loading = true
+                    status = "Oyun analiz edilir..."
+
+                    kotlinx.coroutines.MainScope().launch {
+                        try {
+                            val files = withContext(Dispatchers.IO) {
+                                onExtract(selectedUri)
+                            }
+
+                            originalFiles = files
+
+                            val texts = withContext(Dispatchers.Default) {
+                                RenPyExtractor.extract(files)
+                            }
+
+                            extractedTexts = texts
+
+                            status = "${files.size} fayl, ${texts.size} mətn tapıldı"
+                        } catch (e: Exception) {
+                            status = "Xəta: ${e.message}"
+                        } finally {
+                            loading = false
+                        }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Mətnləri çıxart")
             }
 
-            HorizontalDivider()
-
-            Text("3. Tərcümə Excel faylı")
-
             Button(
+                enabled = extractedTexts.isNotEmpty() && !loading,
                 onClick = {
                     excelSaver.launch("RenPy_Translations.xlsx")
                 },
@@ -128,33 +163,7 @@ fun TranslatorScreen() {
                 Text("Excel yarat")
             }
 
-            Button(
-                onClick = {
-                    excelPicker.launch(
-                        arrayOf(
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Tərcümə olunmuş Excel-i seç")
-            }
-
-            HorizontalDivider()
-
-            Text("4. Oyuna yerləşdir")
-
-            Button(
-                onClick = {
-                    status = "Tərcümələrin yerləşdirilməsi modulu hazırlanır"
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Tərcümələri oyuna yerləşdir")
-            }
-
-            HorizontalDivider()
+            Text("Tapılan mətn: ${extractedTexts.size}")
 
             Text("Vəziyyət: $status")
         }
