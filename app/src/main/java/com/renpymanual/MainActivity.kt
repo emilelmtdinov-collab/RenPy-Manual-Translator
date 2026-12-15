@@ -40,7 +40,6 @@ fun TranslatorScreen() {
     val scope = rememberCoroutineScope()
 
     var gameUri by remember { mutableStateOf<Uri?>(null) }
-
     var gameRootDir by remember { mutableStateOf<File?>(null) }
 
     var originalFiles by remember {
@@ -78,7 +77,7 @@ fun TranslatorScreen() {
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use {
                             ExcelManager.createExcel(extractedTexts, it)
-                        } ?: throw Exception("Excel faylı yaradıla bilmədi.")
+                        } ?: throw Exception("Excel yaradıla bilmədi.")
                     }
 
                     status = "Excel yaradıldı!"
@@ -102,14 +101,57 @@ fun TranslatorScreen() {
                     val result = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use {
                             ExcelManager.readTranslations(it)
-                        } ?: throw Exception("Excel faylı açıla bilmədi.")
+                        } ?: throw Exception("Excel açıla bilmədi.")
                     }
 
                     translations = result
                     status = "${result.size} tərcümə oxundu."
 
                 } catch (e: Exception) {
-                    status = "Excel oxuma xətası: ${e.message}"
+                    status = "Excel xətası: ${e.message}"
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    val zipSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+
+        if (uri != null) {
+
+            scope.launch {
+                try {
+                    loading = true
+                    status = "Tərcümələr oyuna tətbiq edilir..."
+
+                    val root = gameRootDir
+                        ?: throw Exception("Əvvəlcə oyun seçilməlidir.")
+
+                    val translatedFiles = withContext(Dispatchers.Default) {
+                        RenPyImporter.applyTranslations(
+                            originalFiles,
+                            extractedTexts,
+                            translations
+                        )
+                    }
+
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            GameArchiveWriter.createTranslatedZip(
+                                root,
+                                translatedFiles,
+                                it
+                            )
+                        } ?: throw Exception("ZIP yaradıla bilmədi.")
+                    }
+
+                    status = "Tərcümə olunmuş ZIP yaradıldı!"
+
+                } catch (e: Exception) {
+                    status = "ZIP xətası: ${e.message}"
                 } finally {
                     loading = false
                 }
@@ -172,8 +214,7 @@ fun TranslatorScreen() {
                             extractedTexts = texts
                             translations = emptyMap()
 
-                            status = "${texts.size} mətn tapıldı. " +
-                                    "${game.rpyFiles.size} RPY faylı oxundu."
+                            status = "${texts.size} mətn tapıldı."
 
                         } catch (e: Exception) {
                             status = "Xəta: ${e.message}"
@@ -211,15 +252,22 @@ fun TranslatorScreen() {
                 Text("Tərcümə Excel-ini seç")
             }
 
+            Button(
+                enabled = gameRootDir != null &&
+                        translations.isNotEmpty() &&
+                        !loading,
+                onClick = {
+                    zipSaver.launch("RenPy_Translated_Game.zip")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Tərcümə olunmuş oyunu ZIP saxla")
+            }
+
             HorizontalDivider()
 
             Text("Tapılan mətn: ${extractedTexts.size}")
             Text("Tərcümə olunan mətn: ${translations.size}")
-
-            Text(
-                "Oyun qovluğu: " +
-                        if (gameRootDir != null) "Hazırdır" else "Seçilməyib"
-            )
 
             if (loading) {
                 CircularProgressIndicator()
