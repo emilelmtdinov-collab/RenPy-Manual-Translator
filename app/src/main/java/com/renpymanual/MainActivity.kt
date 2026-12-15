@@ -1,6 +1,6 @@
 
 package com.renpymanual
-import kotlinx.coroutines.launch
+
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,7 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -24,32 +26,34 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                TranslatorScreen(
-                    onExtract = { uri ->
-                        GameArchiveManager.extractRpyFiles(this, uri)
-                    }
-                )
+                TranslatorScreen()
             }
         }
     }
 }
 
 @Composable
-fun TranslatorScreen(
-    onExtract: suspend (Uri) -> Map<String, String>
-) {
+fun TranslatorScreen() {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var gameUri by remember { mutableStateOf<Uri?>(null) }
+
     var originalFiles by remember {
         mutableStateOf<Map<String, String>>(emptyMap())
     }
+
     var extractedTexts by remember {
         mutableStateOf<List<RenPyText>>(emptyList())
     }
+
+    var translations by remember {
+        mutableStateOf<Map<Int, String>>(emptyMap())
+    }
+
     var status by remember { mutableStateOf("Hazırdır") }
     var loading by remember { mutableStateOf(false) }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     val gamePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -64,23 +68,46 @@ fun TranslatorScreen(
         )
     ) { uri ->
         if (uri != null) {
-            loading = true
-            status = "Excel yaradılır..."
-
-            val currentTexts = extractedTexts
-
-            if (currentTexts.isNotEmpty()) {
+            scope.launch {
                 try {
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        ExcelManager.createExcel(currentTexts, it)
+                    loading = true
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            ExcelManager.createExcel(extractedTexts, it)
+                        } ?: throw Exception("Excel faylı yaradıla bilmədi.")
                     }
-                    status = "Excel uğurla yaradıldı!"
+                    status = "Excel yaradıldı!"
                 } catch (e: Exception) {
                     status = "Excel xətası: ${e.message}"
+                } finally {
+                    loading = false
                 }
             }
+        }
+    }
 
-            loading = false
+    val excelPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    loading = true
+
+                    val result = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use {
+                            ExcelManager.readTranslations(it)
+                        } ?: throw Exception("Excel faylı açıla bilmədi.")
+                    }
+
+                    translations = result
+                    status = "${result.size} tərcümə oxundu."
+                } catch (e: Exception) {
+                    status = "Excel oxuma xətası: ${e.message}"
+                } finally {
+                    loading = false
+                }
+            }
         }
     }
 
@@ -92,7 +119,7 @@ fun TranslatorScreen(
                 .padding(padding)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
             Text(
@@ -105,12 +132,10 @@ fun TranslatorScreen(
             HorizontalDivider()
 
             Button(
+                enabled = !loading,
                 onClick = {
                     gamePicker.launch(
-                        arrayOf(
-                            "application/zip",
-                            "application/octet-stream"
-                        )
+                        arrayOf("application/zip", "application/octet-stream")
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -121,26 +146,26 @@ fun TranslatorScreen(
             Button(
                 enabled = gameUri != null && !loading,
                 onClick = {
-                    val selectedUri = gameUri ?: return@Button
+                    val uri = gameUri ?: return@Button
 
-                    loading = true
-                    status = "Oyun analiz edilir..."
-
-                    kotlinx.coroutines.MainScope().launch {
+                    scope.launch {
                         try {
-                            val files = withContext(Dispatchers.IO) {
-                                onExtract(selectedUri)
-                            }
+                            loading = true
+                            status = "Oyun analiz edilir..."
 
-                            originalFiles = files
+                            val files = withContext(Dispatchers.IO) {
+                                GameArchiveManager.extractRpyFiles(context, uri)
+                            }
 
                             val texts = withContext(Dispatchers.Default) {
                                 RenPyExtractor.extract(files)
                             }
 
+                            originalFiles = files
                             extractedTexts = texts
+                            translations = emptyMap()
 
-                            status = "${files.size} fayl, ${texts.size} mətn tapıldı"
+                            status = "${texts.size} mətn tapıldı."
                         } catch (e: Exception) {
                             status = "Xəta: ${e.message}"
                         } finally {
@@ -163,7 +188,26 @@ fun TranslatorScreen(
                 Text("Excel yarat")
             }
 
+            Button(
+                enabled = !loading,
+                onClick = {
+                    excelPicker.launch(
+                        arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Tərcümə Excel-ini seç")
+            }
+
+            HorizontalDivider()
+
             Text("Tapılan mətn: ${extractedTexts.size}")
+            Text("Tərcümə olunan mətn: ${translations.size}")
+
+            if (loading) {
+                CircularProgressIndicator()
+            }
 
             Text("Vəziyyət: $status")
         }
