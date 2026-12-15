@@ -1,0 +1,1 @@
+# RenPy-Manual-Translator
