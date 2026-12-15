@@ -1,4 +1,3 @@
-
 package com.renpymanual
 
 object RenPyImporter {
@@ -15,37 +14,115 @@ object RenPyImporter {
 
         for ((fileName, entries) in grouped) {
 
-            val content = result[fileName] ?: continue
-            val lines = content.lines().toMutableList()
+            var content = result[fileName] ?: continue
 
             for (entry in entries.sortedByDescending { it.line }) {
 
-                val translated = translations[entry.id] ?: continue
+                val translated = translations[entry.id]
+                    ?: continue
 
+                if (translated.isBlank()) continue
+
+                val lines = content.split("\n").toMutableList()
                 val index = entry.line - 1
 
                 if (index !in lines.indices) continue
 
-                val originalLine = lines[index]
+                val line = lines[index]
 
-                val start = originalLine.indexOf('"')
-                val end = originalLine.lastIndexOf('"')
+                val match = findQuotedText(line, entry.original)
+                    ?: continue
 
-                if (
-                    start >= 0 &&
-                    end > start &&
-                    originalLine.substring(start + 1, end) == entry.original
-                ) {
-                    lines[index] =
-                        originalLine.substring(0, start + 1) +
-                        translated +
-                        originalLine.substring(end)
-                }
+                val escaped = escapeRenPyString(
+                    translated,
+                    match.quote
+                )
+
+                lines[index] =
+                    line.substring(0, match.start) +
+                    escaped +
+                    line.substring(match.end)
+
+                content = lines.joinToString("\n")
             }
 
-            result[fileName] = lines.joinToString("\n")
+            result[fileName] = content
         }
 
         return result
+    }
+
+    private data class TextMatch(
+        val start: Int,
+        val end: Int,
+        val quote: Char
+    )
+
+    private fun findQuotedText(
+        line: String,
+        original: String
+    ): TextMatch? {
+
+        for (quote in listOf('"', '\'')) {
+
+            var index = 0
+
+            while (index < line.length) {
+
+                if (line[index] == quote) {
+
+                    val start = index + 1
+                    var end = start
+                    var escaped = false
+
+                    while (end < line.length) {
+
+                        val char = line[end]
+
+                        if (escaped) {
+                            escaped = false
+                        } else if (char == '\\') {
+                            escaped = true
+                        } else if (char == quote) {
+                            break
+                        }
+
+                        end++
+                    }
+
+                    if (end < line.length) {
+
+                        val value = line.substring(start, end)
+
+                        if (value == original) {
+                            return TextMatch(
+                                start = start,
+                                end = end,
+                                quote = quote
+                            )
+                        }
+                    }
+
+                    index = end + 1
+
+                } else {
+                    index++
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun escapeRenPyString(
+        text: String,
+        quote: Char
+    ): String {
+
+        return text
+            .replace("\\", "\\\\")
+            .replace(quote.toString(), "\\$quote")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
     }
 }
