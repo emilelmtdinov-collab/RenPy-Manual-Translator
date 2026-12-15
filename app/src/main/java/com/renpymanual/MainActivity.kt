@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -39,6 +40,8 @@ fun TranslatorScreen() {
     val scope = rememberCoroutineScope()
 
     var gameUri by remember { mutableStateOf<Uri?>(null) }
+
+    var gameRootDir by remember { mutableStateOf<File?>(null) }
 
     var originalFiles by remember {
         mutableStateOf<Map<String, String>>(emptyMap())
@@ -71,11 +74,13 @@ fun TranslatorScreen() {
             scope.launch {
                 try {
                     loading = true
+
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use {
                             ExcelManager.createExcel(extractedTexts, it)
                         } ?: throw Exception("Excel faylı yaradıla bilmədi.")
                     }
+
                     status = "Excel yaradıldı!"
                 } catch (e: Exception) {
                     status = "Excel xətası: ${e.message}"
@@ -102,6 +107,7 @@ fun TranslatorScreen() {
 
                     translations = result
                     status = "${result.size} tərcümə oxundu."
+
                 } catch (e: Exception) {
                     status = "Excel oxuma xətası: ${e.message}"
                 } finally {
@@ -151,21 +157,24 @@ fun TranslatorScreen() {
                     scope.launch {
                         try {
                             loading = true
-                            status = "Oyun analiz edilir..."
+                            status = "Oyun arxivdən çıxarılır..."
 
-                            val files = withContext(Dispatchers.IO) {
-                                GameArchiveManager.extractRpyFiles(context, uri)
+                            val game = withContext(Dispatchers.IO) {
+                                GameArchiveManager.extractGame(context, uri)
                             }
 
                             val texts = withContext(Dispatchers.Default) {
-                                RenPyExtractor.extract(files)
+                                RenPyExtractor.extract(game.rpyFiles)
                             }
 
-                            originalFiles = files
+                            gameRootDir = game.rootDir
+                            originalFiles = game.rpyFiles
                             extractedTexts = texts
                             translations = emptyMap()
 
-                            status = "${texts.size} mətn tapıldı."
+                            status = "${texts.size} mətn tapıldı. " +
+                                    "${game.rpyFiles.size} RPY faylı oxundu."
+
                         } catch (e: Exception) {
                             status = "Xəta: ${e.message}"
                         } finally {
@@ -192,7 +201,9 @@ fun TranslatorScreen() {
                 enabled = !loading,
                 onClick = {
                     excelPicker.launch(
-                        arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                        arrayOf(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        )
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -204,6 +215,11 @@ fun TranslatorScreen() {
 
             Text("Tapılan mətn: ${extractedTexts.size}")
             Text("Tərcümə olunan mətn: ${translations.size}")
+
+            Text(
+                "Oyun qovluğu: " +
+                        if (gameRootDir != null) "Hazırdır" else "Seçilməyib"
+            )
 
             if (loading) {
                 CircularProgressIndicator()
