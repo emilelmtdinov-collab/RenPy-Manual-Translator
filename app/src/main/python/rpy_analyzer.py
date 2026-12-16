@@ -1,107 +1,83 @@
-
 import os
 import re
 import json
 import traceback
 
-VERSION = 4
+VERSION = 5
 
-# Ren'Py dəyişənləri və formatlama işarələri
 PLACEHOLDER_RE = re.compile(
     r"\[[^\]]+\]|\{[^{}]*\}"
 )
 
-# Tərcümə edilməməli fayl uzantıları
 ASSET_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".webp", ".gif",
     ".ogg", ".mp3", ".wav", ".mp4", ".webm",
     ".rpyc", ".ttf", ".otf", ".woff", ".woff2"
 )
 
-# Kod blokları
+SKIP_DIRS = {
+    "__pycache__", ".git", "build", ".gradle"
+}
+
 SKIP_BLOCK_RE = re.compile(
     r"^(init\s+python|python|style|transform|"
-    r"layeredimage|image|define|default|"
-    r"screen\s+.*?python)\b"
+    r"layeredimage|image|define|default)\b"
 )
 
-# Ren'Py menyu sətri
+CODE_PREFIX_RE = re.compile(
+    r"^(if|elif|else|while|for|return|jump|call|"
+    r"label|show|hide|scene|play|queue|stop|pause|"
+    r"with|window|voice|image|define|default|init|"
+    r"python|screen|use|style|transform|add|on|key|"
+    r"timer|action|sensitive|selected|at|zorder|"
+    r"modal|tag|has|fixed|hbox|vbox|frame|viewport|"
+    r"grid|side|input|bar|vbar|hotspot|imagemap|"
+    r"drag|draggroup|mousearea|imagebutton|"
+    r"keymap|config|persistent)\b"
+)
+
+INVALID_SPEAKERS = {
+    "if", "elif", "else", "while", "for", "return",
+    "jump", "call", "label", "show", "hide", "scene",
+    "play", "queue", "stop", "pause", "with", "window",
+    "voice", "image", "define", "default", "init",
+    "python", "screen", "use", "style", "transform",
+    "add", "on", "key", "timer", "action", "sensitive",
+    "selected", "at", "zorder", "modal", "tag", "has"
+}
+
 MENU_RE = re.compile(
     r"""^\s*(["'])(.*?)\1\s*:\s*(?:#.*)?$"""
 )
 
-# Ekran daxilində görünən mətnlər
-SCREEN_TEXT_RE = re.compile(
-    r"""^\s*(text|textbutton|label|button)\s+"""
-    r"""(?:_\(\s*)?["'](.*?)["']\s*\)?"""
-)
-
-# Ekran daxilində tərcümə funksiyaları
-SCREEN_TRANSLATE_RE = re.compile(
-    r"""^\s*(?:old|new|confirm|narrator|"""
-    r"""message|prompt|tooltip)\s+"""
-    r"""_\(\s*["'](.*?)["']\s*\)"""
-)
-
-# Ümumi tərcümə funksiyaları
-TRANSLATE_RE = re.compile(
-    r"""_\(\s*["'](.*?)["']\s*\)"""
-)
-
-# Ren'Py dialoqları
 DIALOGUE_RE = re.compile(
     r"""^\s*([A-Za-z_][A-Za-z0-9_.]*)?\s*"""
     r"""(["'])(.*?)\2\s*(?:#.*)?$"""
 )
 
-# Ren'Py koduna bənzəyən başlanğıclar
-CODE_PREFIX_RE = re.compile(
-    r"^(if|elif|else|while|for|return|"
-    r"jump|call|label|show|hide|scene|"
-    r"play|queue|stop|pause|with|"
-    r"window|voice|image|define|default|"
-    r"init|python|screen|use|style|"
-    r"transform|add|on|key|timer|"
-    r"action|sensitive|selected|"
-    r"at|zorder|modal|tag|has|"
-    r"fixed|hbox|vbox|frame|"
-    r"viewport|grid|side|"
-    r"input|bar|vbar|hotspot|"
-    r"imagemap|drag|draggroup|"
-    r"mousearea|imagebutton|"
-    r"keymap|config|persistent)\b"
+SCREEN_TEXT_RE = re.compile(
+    r"""^\s*(text|textbutton|label|button)\s+"""
+    r"""(?:_\(\s*)?["'](.*?)["']\s*\)?"""
 )
 
-INVALID_SPEAKERS = {
-    "if", "elif", "else", "while", "for",
-    "return", "jump", "call", "label",
-    "show", "hide", "scene", "play",
-    "queue", "stop", "pause", "with",
-    "window", "voice", "image", "define",
-    "default", "init", "python", "screen",
-    "use", "style", "transform", "add",
-    "on", "key", "timer", "action",
-    "sensitive", "selected", "at",
-    "zorder", "modal", "tag", "has",
-    "fixed", "hbox", "vbox", "frame",
-    "viewport", "grid", "side", "input",
-    "bar", "vbar", "hotspot", "imagemap",
-    "drag", "draggroup", "mousearea"
-}
+TRANSLATE_RE = re.compile(
+    r"""_\(\s*["'](.*?)["']\s*\)"""
+)
 
 
 def decode_text(value):
-    """Mətn daxilindəki escape simvollarını açır."""
     try:
-        return bytes(value, "utf-8").decode(
-            "unicode_escape"
-        )
+        return bytes(
+            value, "utf-8"
+        ).decode("unicode_escape")
     except Exception:
         return value
 
 
 def has_letters(text):
-    return bool(re.search(r"[A-Za-zÀ-ÿ]", text))
+    return bool(
+        re.search(r"[A-Za-zÀ-ÿ]", text)
+    )
 
 
 def is_placeholder_only(text):
@@ -133,13 +109,10 @@ def is_code_like(text):
     if CODE_PREFIX_RE.match(value):
         return True
 
-    if value.startswith("#"):
+    if value.startswith("#") or value.startswith("$"):
         return True
 
-    if value.startswith("$"):
-        return True
-
-    if " = " in value and not value.startswith("="):
+    if " = " in value:
         return True
 
     return False
@@ -163,10 +136,7 @@ def is_translatable_text(text, allow_short=False):
     if is_asset_path(text):
         return False
 
-    if text.startswith("http://") or text.startswith("https://"):
-        return False
-
-    if "\n" in text and len(text) > 1000:
+    if text.startswith(("http://", "https://")):
         return False
 
     if not allow_short and len(text) < 3:
@@ -175,12 +145,22 @@ def is_translatable_text(text, allow_short=False):
     return True
 
 
-def make_item(file_path, line_number, speaker, original, item_type):
+def make_item(
+    file_path,
+    line_number,
+    speaker,
+    original,
+    item_type
+):
     original = original.strip()
+
+    allow_short = item_type in (
+        "menu", "screen_text", "ui_text"
+    )
 
     if not is_translatable_text(
         original,
-        allow_short=(item_type in ("menu", "screen_text", "ui_text"))
+        allow_short
     ):
         return None
 
@@ -202,7 +182,8 @@ def analyze_file(file_path, root_folder):
     results = []
 
     relative_path = os.path.relpath(
-        file_path, root_folder
+        file_path,
+        root_folder
     ).replace("\\", "/")
 
     try:
@@ -218,13 +199,13 @@ def analyze_file(file_path, root_folder):
         return results
 
     skip_indent = None
-    skip_screen_python = False
-    current_block = None
+    current_block = "normal"
+    block_indent = -1
 
     for index, raw_line in enumerate(lines):
-        line_number = index + 1
-        line = raw_line.rstrip("\n\r")
 
+        line_number = index + 1
+        line = raw_line.rstrip("\r\n")
         stripped = line.strip()
 
         if not stripped or stripped.startswith("#"):
@@ -232,46 +213,45 @@ def analyze_file(file_path, root_folder):
 
         indent = get_indent(line)
 
-        # Kod blokundan çıxış
+        # Əvvəlki blokdan çıxış
         if skip_indent is not None:
             if indent > skip_indent:
                 continue
-
             skip_indent = None
-            skip_screen_python = False
 
-        # Python/style/transform bloklarını ötür
+        if current_block != "normal":
+            if indent <= block_indent:
+                current_block = "normal"
+
+        # Python, style və transform blokları
         if SKIP_BLOCK_RE.match(stripped):
             skip_indent = indent
             continue
 
-        # Screen daxilində python: bloku
-        if stripped.startswith("python:") and current_block == "screen":
-            skip_indent = indent
-            skip_screen_python = True
+        # Screen blokunun başlanması
+        if re.match(r"^screen\s+\S+.*:$", stripped):
+            current_block = "screen"
+            block_indent = indent
             continue
 
-        # Menyu bloku
+        # Menu blokunun başlanması
         if stripped == "menu:":
             current_block = "menu"
+            block_indent = indent
             continue
 
-        # Screen bloku
-        if stripped.startswith("screen ") and stripped.endswith(":"):
-            current_block = "screen"
-            continue
-
-        # Label yeni blok başladır
-        if stripped.startswith("label ") and stripped.endswith(":"):
-            current_block = "label"
+        # Label başlanması
+        if re.match(r"^label\s+\S+.*:$", stripped):
+            current_block = "normal"
+            block_indent = indent
             continue
 
         # Menu seçimləri
         if current_block == "menu":
-            menu_match = MENU_RE.match(line)
+            match = MENU_RE.match(line)
 
-            if menu_match:
-                text = decode_text(menu_match.group(2))
+            if match:
+                text = decode_text(match.group(2))
 
                 item = make_item(
                     relative_path,
@@ -288,17 +268,15 @@ def analyze_file(file_path, root_folder):
 
         # Screen mətnləri
         if current_block == "screen":
-            screen_match = SCREEN_TEXT_RE.match(line)
 
-            if screen_match:
-                command = screen_match.group(1)
-                text = decode_text(screen_match.group(2))
+            match = SCREEN_TEXT_RE.match(line)
 
+            if match:
                 item = make_item(
                     relative_path,
                     line_number,
-                    command,
-                    text,
+                    match.group(1),
+                    decode_text(match.group(2)),
                     "screen_text"
                 )
 
@@ -307,18 +285,14 @@ def analyze_file(file_path, root_folder):
 
                 continue
 
-            translate_match = SCREEN_TRANSLATE_RE.match(line)
+            match = TRANSLATE_RE.search(line)
 
-            if translate_match:
-                text = decode_text(
-                    translate_match.group(1)
-                )
-
+            if match:
                 item = make_item(
                     relative_path,
                     line_number,
                     "",
-                    text,
+                    decode_text(match.group(1)),
                     "ui_text"
                 )
 
@@ -327,19 +301,17 @@ def analyze_file(file_path, root_folder):
 
                 continue
 
-        # _() tərcümə funksiyası
-        translate_match = TRANSLATE_RE.search(line)
+            continue
 
-        if translate_match:
-            text = decode_text(
-                translate_match.group(1)
-            )
+        # Ümumi tərcümə funksiyası
+        match = TRANSLATE_RE.search(line)
 
+        if match:
             item = make_item(
                 relative_path,
                 line_number,
                 "",
-                text,
+                decode_text(match.group(1)),
                 "ui_text"
             )
 
@@ -348,29 +320,24 @@ def analyze_file(file_path, root_folder):
 
             continue
 
-        # Ekran və ya kod sətrini dialoq kimi götürmə
-        if current_block == "screen":
-            continue
-
         if is_code_like(stripped):
             continue
 
-        # Dialoq və hekayə mətni
-        dialogue_match = DIALOGUE_RE.match(line)
+        # Dialoq və hekayə
+        match = DIALOGUE_RE.match(line)
 
-        if dialogue_match:
-            speaker = dialogue_match.group(1) or ""
-            text = dialogue_match.group(3)
+        if match:
+            speaker = match.group(1) or ""
 
             if speaker.lower() in INVALID_SPEAKERS:
                 continue
 
-            text = decode_text(text)
+            text = decode_text(match.group(3))
 
-            if speaker:
-                item_type = "dialogue"
-            else:
-                item_type = "narration"
+            item_type = (
+                "dialogue" if speaker
+                else "narration"
+            )
 
             item = make_item(
                 relative_path,
@@ -387,33 +354,40 @@ def analyze_file(file_path, root_folder):
 
 
 def analyze_folder(input_folder, output_json):
-    """Bütün .rpy fayllarını analiz edib JSON yaradır."""
 
     all_items = []
     seen = set()
 
+    if not os.path.isdir(input_folder):
+        raise Exception(
+            "Giriş qovluğu tapılmadı: " + input_folder
+        )
+
     for current_root, dirs, files in os.walk(input_folder):
+
+        # Assets qovluğu QƏTİYYƏN silinmir
         dirs[:] = [
-            directory for directory in dirs
-            if directory.lower() not in (
-                "__pycache__", ".git", "build",
-                ".gradle", "assets"
-            )
+            d for d in dirs
+            if d.lower() not in SKIP_DIRS
         ]
 
         for filename in files:
+
             if not filename.lower().endswith(".rpy"):
                 continue
 
             file_path = os.path.join(
-                current_root, filename
+                current_root,
+                filename
             )
 
             items = analyze_file(
-                file_path, input_folder
+                file_path,
+                input_folder
             )
 
             for item in items:
+
                 key = (
                     item["file"],
                     item["line"],
@@ -426,8 +400,10 @@ def analyze_folder(input_folder, output_json):
                 seen.add(key)
                 all_items.append(item)
 
-    # ID-lər
-    for index, item in enumerate(all_items, start=1):
+    for index, item in enumerate(
+        all_items,
+        start=1
+    ):
         item["id"] = index
 
     output = {
@@ -439,13 +415,17 @@ def analyze_folder(input_folder, output_json):
     output_directory = os.path.dirname(output_json)
 
     if output_directory:
-        os.makedirs(output_directory, exist_ok=True)
+        os.makedirs(
+            output_directory,
+            exist_ok=True
+        )
 
     with open(
         output_json,
         "w",
         encoding="utf-8"
     ) as file:
+
         json.dump(
             output,
             file,
@@ -457,6 +437,7 @@ def analyze_folder(input_folder, output_json):
 
 
 def main():
+
     import sys
 
     if len(sys.argv) < 3:
@@ -466,21 +447,19 @@ def main():
         )
         return
 
-    input_folder = sys.argv[1]
-    output_json = sys.argv[2]
-
     result = analyze_folder(
-        input_folder,
-        output_json
+        sys.argv[1],
+        sys.argv[2]
     )
 
     print("Version:", VERSION)
     print("Tapılan mətn:", result["total"])
-    print("JSON yaradıldı:", output_json)
 
 
 if __name__ == "__main__":
+
     try:
         main()
+
     except Exception:
         traceback.print_exc()
