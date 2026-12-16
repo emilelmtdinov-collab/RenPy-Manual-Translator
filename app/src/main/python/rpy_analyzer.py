@@ -6,7 +6,7 @@ import ast
 import sys
 import traceback
 
-VERSION = 2
+VERSION = 3
 
 # Ren'Py placeholders
 PLACEHOLDER_RE = re.compile(
@@ -24,17 +24,14 @@ ASSET_EXTENSIONS = (
 )
 
 ASSET_PATH_RE = re.compile(
-    r"""(?:[/\\]|\.(?:png|jpg|jpeg|webp|gif|bmp|
-    avif|ogg|mp3|wav|mp4|webm|ttf|otf|rpyc?|rpa)\b)""",
-    re.IGNORECASE | re.VERBOSE
+    r"\.(?:png|jpg|jpeg|webp|gif|bmp|avif|ogg|mp3|wav|mp4|webm|ttf|otf|rpyc?|rpa)\b",
+    re.IGNORECASE
 )
 
-# Hex reng kodlari
 HEX_COLOR_RE = re.compile(
     r"^#?[0-9a-fA-F]{3,8}$"
 )
 
-# Kod ve deyisen adlari
 CODE_ONLY_RE = re.compile(
     r"^[A-Za-z_]\w*(?:\[[^\]]*\]|\.[A-Za-z_]\w*)+$"
 )
@@ -58,13 +55,12 @@ MENU_RE = re.compile(
     r"^\s*menu(?:\s+.*)?\s*:"
 )
 
-# Dırnaq icindeki metinler
+# Dırnaq icindeki metn
 QUOTED_STRING = (
     r'"(?:\\.|[^"\\])*"|'
     r"'(?:\\.|[^'\\])*'"
 )
 
-# Dialoq
 DIALOGUE_RE = re.compile(
     r"^\s*"
     r"(?:(?P<speaker>[A-Za-z_]\w*)\s+)?"
@@ -72,20 +68,18 @@ DIALOGUE_RE = re.compile(
     r"\s*$"
 )
 
-# Menu secimleri
 MENU_CHOICE_RE = re.compile(
     r"^\s*(?P<literal>" +
     QUOTED_STRING +
     r")\s*:"
 )
 
-# Screen metinleri
+# Screen text
 SCREEN_TEXT_RE = re.compile(
     r"^\s*(?:text|textbutton|label|button)"
     r"\s+(?P<literal>" + QUOTED_STRING + r")"
 )
 
-# text _("Hello") formasi
 SCREEN_TRANSLATABLE_RE = re.compile(
     r"^\s*(?:text|textbutton|label|button)"
     r"\s+_\(\s*(?P<literal>" +
@@ -93,7 +87,17 @@ SCREEN_TRANSLATABLE_RE = re.compile(
     r")\s*\)"
 )
 
-# Kod kimi baslayan setirler
+# Digər tərcümə edilə bilən Ren'Py UI yazıları
+UI_TRANSLATABLE_RE = re.compile(
+    r"^\s*(?:"
+    r"old|new|confirm|"
+    r"narrator|"
+    r")\s+_\(\s*(?P<literal>" +
+    QUOTED_STRING +
+    r")\s*\)"
+)
+
+# Kod kimi başlayan sətirlər
 CODE_PREFIX_RE = re.compile(
     r"^\s*(?:"
     r"define\b|default\b|image\b|transform\b|style\b|"
@@ -122,6 +126,15 @@ INVALID_SPEAKERS = {
     "pass", "init", "python"
 }
 
+# Tək klaviatura düymələri
+KEYBOARD_KEYS = {
+    "a", "b", "c", "d", "e", "f", "g",
+    "h", "i", "j", "k", "l", "m", "n",
+    "o", "p", "q", "r", "s", "t", "u",
+    "v", "w", "x", "y", "z",
+    "0", "1", "2", "3", "4",
+    "5", "6", "7", "8", "9"
+}
 
 # --------------------------------------------------
 # STRING FUNCTIONS
@@ -158,13 +171,65 @@ def is_asset_path(text):
     if ASSET_PATH_RE.search(text):
         return True
 
-    if "/" in text or "\\" in text:
+    # Yalnız fayl yolu formasında olan mətnləri rədd et
+    if re.match(
+        r"^(?:assets?|game|images?|audio|fonts?)[/\\]",
+        text,
+        re.IGNORECASE
+    ):
         return True
 
     return False
 
 
-def is_translatable_text(text):
+def is_keyboard_key(text):
+    cleaned = text.strip().lower()
+
+    if cleaned in KEYBOARD_KEYS:
+        return True
+
+    if re.fullmatch(r"(?:f[1-9]|f1[0-2])", cleaned):
+        return True
+
+    if cleaned in {
+        "enter", "escape", "space",
+        "tab", "shift", "ctrl",
+        "alt", "backspace", "delete"
+    }:
+        return True
+
+    return False
+
+
+def is_code_like(text):
+
+    text = text.strip()
+
+    if CODE_ONLY_RE.fullmatch(text):
+        return True
+
+    if re.fullmatch(
+        r"[A-Za-z_]\w*",
+        text
+    ):
+        return True
+
+    if re.fullmatch(
+        r"[A-Za-z_]\w*\([^)]*\)",
+        text
+    ):
+        return True
+
+    if re.fullmatch(
+        r"[A-Za-z_]\w*\[[^\]]+\]",
+        text
+    ):
+        return True
+
+    return False
+
+
+def is_translatable_text(text, text_type=""):
 
     if not isinstance(text, str):
         return False
@@ -189,7 +254,15 @@ def is_translatable_text(text):
     if text.startswith("_"):
         return False
 
-    if CODE_ONLY_RE.fullmatch(text):
+    if is_keyboard_key(text):
+        return False
+
+    # Dialoq və interfeys xaricindəki tək kod adları
+    if is_code_like(text) and text_type not in (
+        "screen_text",
+        "menu",
+        "ui_text"
+    ):
         return False
 
     return True
@@ -207,7 +280,7 @@ def make_item(
     text_type
 ):
 
-    if not is_translatable_text(original):
+    if not is_translatable_text(original, text_type):
         return None
 
     return {
@@ -234,6 +307,11 @@ def extract_screen_text(line):
         return decode_text(match.group("literal"))
 
     match = SCREEN_TEXT_RE.match(line)
+
+    if match:
+        return decode_text(match.group("literal"))
+
+    match = UI_TRANSLATABLE_RE.match(line)
 
     if match:
         return decode_text(match.group("literal"))
@@ -281,7 +359,6 @@ def analyze_file(file_path, source_folder):
         indent = len(line) - len(line.lstrip())
 
         # SKIP BLOCK
-
         if skip_indent is not None:
 
             if indent > skip_indent:
@@ -295,7 +372,6 @@ def analyze_file(file_path, source_folder):
             continue
 
         # SCREEN BLOCK
-
         if screen_indent is not None:
 
             if indent <= screen_indent:
@@ -326,7 +402,6 @@ def analyze_file(file_path, source_folder):
             continue
 
         # MENU BLOCK
-
         if menu_indent is not None:
 
             if indent <= menu_indent:
@@ -361,12 +436,10 @@ def analyze_file(file_path, source_folder):
                 continue
 
         # CODE FILTER
-
         if CODE_PREFIX_RE.match(line):
             continue
 
         # DIALOGUE
-
         match = DIALOGUE_RE.match(line)
 
         if not match:
@@ -410,14 +483,12 @@ def analyze_file(file_path, source_folder):
 def analyze_folder(source_folder, output_json=None):
 
     if not os.path.isdir(source_folder):
-
         raise FileNotFoundError(
             "Source folder not found: " + source_folder
         )
 
     all_translations = []
     errors = []
-
     files_analyzed = 0
 
     for root, dirs, files in os.walk(source_folder):
@@ -449,7 +520,6 @@ def analyze_folder(source_folder, output_json=None):
                 )
 
                 all_translations.extend(extracted)
-
                 files_analyzed += 1
 
             except Exception as error:
@@ -464,7 +534,6 @@ def analyze_folder(source_folder, output_json=None):
                 })
 
     # DUPLICATE FILTER
-
     unique_translations = []
     seen = set()
 
@@ -484,7 +553,6 @@ def analyze_folder(source_folder, output_json=None):
         unique_translations.append(item)
 
     # ADD IDS
-
     for index, item in enumerate(
         unique_translations,
         start=1
@@ -493,7 +561,6 @@ def analyze_folder(source_folder, output_json=None):
         item["id"] = index
 
     # JSON RESULT
-
     result = {
         "version": VERSION,
         "source_folder": os.path.basename(
@@ -506,7 +573,6 @@ def analyze_folder(source_folder, output_json=None):
     }
 
     # SAVE JSON
-
     if output_json is None:
 
         output_json = os.path.join(
@@ -517,7 +583,6 @@ def analyze_folder(source_folder, output_json=None):
     output_directory = os.path.dirname(output_json)
 
     if output_directory:
-
         os.makedirs(
             output_directory,
             exist_ok=True
@@ -538,6 +603,7 @@ def analyze_folder(source_folder, output_json=None):
 
     print("JSON ANALIZI TAMAMLANDI")
     print("------------------------------")
+    print("Versiya:", VERSION)
     print("Analiz edilen RPY fayllari:", files_analyzed)
     print("Tapilan metinler:", len(unique_translations))
     print("Xetalar:", len(errors))
