@@ -1,3 +1,4 @@
+
 package com.renpymanual
 
 import android.content.Context
@@ -22,19 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-
-// =====================================================
-// RENPY TEXT MODEL
-// =====================================================
-
-data class RenPyText(
-    val id: Int,
-    val file: String,
-    val line: Int,
-    val original: String,
-    val speaker: String = "",
-    val category: String = "Oyun menyuları"
-)
 
 // =====================================================
 // MAIN ACTIVITY
