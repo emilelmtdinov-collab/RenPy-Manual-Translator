@@ -1,6 +1,7 @@
 
 package com.renpymanual
-import org.json.JSONObject
+
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +21,7 @@ import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -29,9 +31,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                
+                TranslatorScreen()
+            }
+        }
+    }
+}
+
+// =====================================================
+// PYTHON ANALYZER
+// =====================================================
+
 private fun analyzeWithPython(
-    context: android.content.Context,
+    context: Context,
     files: Map<String, String>
 ): List<RenPyText> {
 
@@ -50,7 +61,6 @@ private fun analyzeWithPython(
 
     inputFolder.mkdirs()
 
-    // RPY fayllarini Python analizatoru ucun yaz
     for ((relativePath, content) in files) {
 
         val outputFile = File(inputFolder, relativePath)
@@ -75,8 +85,11 @@ private fun analyzeWithPython(
         "translation_data.json"
     )
 
-    val python = Python.getInstance()
+    if (jsonFile.exists()) {
+        jsonFile.delete()
+    }
 
+    val python = Python.getInstance()
     val module = python.getModule("rpy_analyzer")
 
     module.callAttr(
@@ -94,7 +107,6 @@ private fun analyzeWithPython(
     )
 
     val array = json.getJSONArray("translations")
-
     val result = mutableListOf<RenPyText>()
 
     for (i in 0 until array.length()) {
@@ -115,14 +127,12 @@ private fun analyzeWithPython(
     return result
 }
 
-                TranslatorScreen()
-            }
-        }
-    }
-}
+// =====================================================
+// RPYc DECOMPILER
+// =====================================================
 
 private fun decompileRpyc(
-    context: android.content.Context,
+    context: Context,
     inputFolder: File
 ): Pair<String, Map<String, String>> {
 
@@ -179,6 +189,10 @@ private fun decompileRpyc(
     return Pair(result, files)
 }
 
+// =====================================================
+// MAIN TRANSLATOR SCREEN
+// =====================================================
+
 @Composable
 fun TranslatorScreen() {
 
@@ -213,6 +227,8 @@ fun TranslatorScreen() {
         mutableStateOf(false)
     }
 
+    // GAME PICKER
+
     val gamePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -225,6 +241,8 @@ fun TranslatorScreen() {
             "Oyun seçilmədi"
         }
     }
+
+    // EXCEL EXPORT
 
     val excelSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(
@@ -240,10 +258,12 @@ fun TranslatorScreen() {
                     withContext(Dispatchers.IO) {
                         context.contentResolver
                             .openOutputStream(uri)?.use {
+
                                 ExcelManager.createExcel(
                                     extractedTexts,
                                     it
                                 )
+
                             } ?: throw Exception(
                             "Excel yaradıla bilmədi."
                         )
@@ -252,13 +272,17 @@ fun TranslatorScreen() {
                     status = "Excel yaradıldı!"
 
                 } catch (e: Exception) {
+
                     status = "Excel xətası: ${e.message}"
+
                 } finally {
                     loading = false
                 }
             }
         }
     }
+
+    // EXCEL IMPORT
 
     val excelPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -270,9 +294,12 @@ fun TranslatorScreen() {
                     loading = true
 
                     val result = withContext(Dispatchers.IO) {
+
                         context.contentResolver
                             .openInputStream(uri)?.use {
+
                                 ExcelManager.readTranslations(it)
+
                             } ?: throw Exception(
                             "Excel açıla bilmədi."
                         )
@@ -282,13 +309,17 @@ fun TranslatorScreen() {
                     status = "${result.size} tərcümə oxundu."
 
                 } catch (e: Exception) {
+
                     status = "Excel xətası: ${e.message}"
+
                 } finally {
                     loading = false
                 }
             }
         }
     }
+
+    // ZIP EXPORT
 
     val zipSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(
@@ -307,17 +338,19 @@ fun TranslatorScreen() {
                             "Əvvəlcə oyun seçilməlidir."
                         )
 
-                    val translatedFiles =
-                        withContext(Dispatchers.Default) {
+                    val translatedFiles = withContext(
+                        Dispatchers.Default
+                    ) {
 
-                            RenPyImporter.applyTranslations(
-                                originalFiles,
-                                extractedTexts,
-                                translations
-                            )
-                        }
+                        RenPyImporter.applyTranslations(
+                            originalFiles,
+                            extractedTexts,
+                            translations
+                        )
+                    }
 
                     withContext(Dispatchers.IO) {
+
                         context.contentResolver
                             .openOutputStream(uri)?.use {
 
@@ -335,13 +368,17 @@ fun TranslatorScreen() {
                     status = "Tərcümə olunmuş ZIP yaradıldı!"
 
                 } catch (e: Exception) {
+
                     status = "ZIP xətası: ${e.message}"
+
                 } finally {
                     loading = false
                 }
             }
         }
     }
+
+    // USER INTERFACE
 
     Scaffold { padding ->
 
@@ -364,6 +401,8 @@ fun TranslatorScreen() {
 
             HorizontalDivider()
 
+            // SELECT GAME
+
             Button(
                 enabled = !loading,
 
@@ -382,6 +421,8 @@ fun TranslatorScreen() {
                 Text("Oyun APK / ZIP seç")
             }
 
+            // EXTRACT TEXTS
+
             Button(
                 enabled = gameUri != null && !loading,
 
@@ -395,13 +436,14 @@ fun TranslatorScreen() {
                             status = "Oyun arxivdən çıxarılır..."
 
                             val game = withContext(Dispatchers.IO) {
+
                                 GameArchiveManager.extractGame(
                                     context,
                                     uri
                                 )
                             }
 
-                            var allFiles = game.rpyFiles.toMutableMap()
+                            val allFiles = game.rpyFiles.toMutableMap()
 
                             if (game.rpycFiles.isNotEmpty()) {
 
@@ -410,6 +452,7 @@ fun TranslatorScreen() {
                                 val decompiled = withContext(
                                     Dispatchers.IO
                                 ) {
+
                                     decompileRpyc(
                                         context,
                                         game.rootDir
@@ -427,10 +470,16 @@ fun TranslatorScreen() {
                                 )
                             }
 
+                            status = "Ren'Py mətnləri analiz edilir..."
+
                             val texts = withContext(
-                            Dispatchers.IO
-.                           ) {
-                            analyzeWithPython(context, allFiles)
+                                Dispatchers.IO
+                            ) {
+
+                                analyzeWithPython(
+                                    context,
+                                    allFiles
+                                )
                             }
 
                             gameRootDir = game.rootDir
@@ -457,6 +506,8 @@ fun TranslatorScreen() {
                 Text("Mətnləri çıxart")
             }
 
+            // CREATE EXCEL
+
             Button(
                 enabled = extractedTexts.isNotEmpty() && !loading,
 
@@ -470,6 +521,8 @@ fun TranslatorScreen() {
             ) {
                 Text("Excel yarat")
             }
+
+            // IMPORT TRANSLATIONS
 
             Button(
                 enabled = !loading,
@@ -486,6 +539,8 @@ fun TranslatorScreen() {
             ) {
                 Text("Tərcümə Excel-ini seç")
             }
+
+            // CREATE TRANSLATED ZIP
 
             Button(
                 enabled = gameRootDir != null &&
@@ -505,9 +560,13 @@ fun TranslatorScreen() {
 
             HorizontalDivider()
 
-            Text("Tapılan mətn: ${extractedTexts.size}")
+            Text(
+                "Tapılan mətn: ${extractedTexts.size}"
+            )
 
-            Text("Tərcümə olunan mətn: ${translations.size}")
+            Text(
+                "Tərcümə olunan mətn: ${translations.size}"
+            )
 
             if (loading) {
                 CircularProgressIndicator()
