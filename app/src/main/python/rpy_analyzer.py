@@ -1,11 +1,11 @@
+
 import os
 import re
 import json
 import traceback
 
-VERSION = 7
+VERSION = 8
 
-# Ren'Py dəyişənləri və format kodları
 PLACEHOLDER_RE = re.compile(
     r"\[[^\]]+\]|\{[^{}]*\}"
 )
@@ -67,22 +67,30 @@ TRANSLATE_RE = re.compile(
     r"""_\(\s*["'](.*?)["']\s*\)"""
 )
 
+# Aşkar texniki identifikatorlar
+TECHNICAL_RE = re.compile(
+    r"^(vertex|fragment|shader|uniform|"
+    r"attribute|varying|gl_|pygame|renpy)_"
+    r"[A-Za-z0-9_]+$",
+    re.IGNORECASE
+)
+
+# Kod dəyişənlərinə oxşayan mətnlər
+VARIABLE_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*$"
+)
+
 
 def classify_category(file_path, item_type):
-    """
-    Mətnin növünə və fayl yoluna görə kateqoriya seçir.
-    """
 
     path = file_path.replace("\\", "/").lower()
 
-    # Ren'Py sistem mətnləri
     if (
         "x-renpy" in path
         or "/renpy/common/" in "/" + path
     ):
         return "Ren'Py sistem mətnləri"
 
-    # Kitabxana və texniki fayllar
     if (
         "x-libs" in path
         or "/libraries/" in "/" + path
@@ -90,30 +98,35 @@ def classify_category(file_path, item_type):
     ):
         return "Digər mətnlər"
 
-    # Menyu və interfeys
-    if item_type in ("menu", "screen_text", "ui_text"):
+    if item_type in (
+        "menu", "screen_text", "ui_text"
+    ):
         return "Oyun menyuları"
 
-    # Oyun dialoqları və narrasiya
-    if item_type in ("dialogue", "narration"):
+    if item_type in (
+        "dialogue", "narration"
+    ):
         return "Oyun mətni"
 
-    # Naməlum mətnləri menyu kimi göstərmə
     return "Digər mətnlər"
 
 
 def has_letters(text):
+
     return bool(
         re.search(r"[A-Za-zÀ-ÿ]", text)
     )
 
 
 def is_placeholder_only(text):
+
     cleaned = PLACEHOLDER_RE.sub("", text)
+
     return not has_letters(cleaned)
 
 
 def is_asset_path(text):
+
     lower = text.lower().strip()
 
     if lower.endswith(ASSET_EXTENSIONS):
@@ -128,7 +141,29 @@ def is_asset_path(text):
     return lower.startswith(prefixes)
 
 
+def is_technical_text(text):
+
+    value = text.strip()
+
+    if TECHNICAL_RE.match(value):
+        return True
+
+    # Tək texniki dəyişən adlarını süz
+    if VARIABLE_RE.match(value):
+        if "_" in value and len(value) < 45:
+            return True
+
+    # Shader və kod parçaları
+    if value.startswith((
+        "gl_", "pygame.", "renpy."
+    )):
+        return True
+
+    return False
+
+
 def is_code_like(text):
+
     value = text.strip()
 
     if not value:
@@ -165,6 +200,9 @@ def is_translatable_text(text, allow_short=False):
     if is_asset_path(text):
         return False
 
+    if is_technical_text(text):
+        return False
+
     if text.startswith(("http://", "https://")):
         return False
 
@@ -182,8 +220,6 @@ def make_item(
     item_type
 ):
 
-    # UTF-8 mətnini unicode_escape ilə yenidən çevirmirik.
-    # Bu, café kimi sözlərin pozulmasının qarşısını alır.
     original = original.strip()
 
     allow_short = item_type in (
@@ -211,6 +247,7 @@ def make_item(
 
 
 def get_indent(line):
+
     return len(line) - len(line.lstrip())
 
 
@@ -250,7 +287,6 @@ def analyze_file(file_path, root_folder):
 
         indent = get_indent(line)
 
-        # Kod bloklarını ötür
         if skip_indent is not None:
 
             if indent > skip_indent:
@@ -264,6 +300,7 @@ def analyze_file(file_path, root_folder):
                 current_block = "normal"
 
         if SKIP_BLOCK_RE.match(stripped):
+
             skip_indent = indent
             continue
 
@@ -278,6 +315,7 @@ def analyze_file(file_path, root_folder):
 
         # Menu bloku
         if stripped == "menu:":
+
             current_block = "menu"
             block_indent = indent
             continue
@@ -287,6 +325,7 @@ def analyze_file(file_path, root_folder):
             r"^label\s+\S+.*:$",
             stripped
         ):
+
             current_block = "normal"
             block_indent = indent
             continue
@@ -298,13 +337,11 @@ def analyze_file(file_path, root_folder):
 
             if match:
 
-                text = match.group(2)
-
                 item = make_item(
                     relative_path,
                     line_number,
                     "",
-                    text,
+                    match.group(2),
                     "menu"
                 )
 
@@ -411,8 +448,10 @@ def analyze_folder(input_folder, output_json):
     seen = set()
 
     if not os.path.isdir(input_folder):
+
         raise Exception(
-            "Giriş qovluğu tapılmadı: " + input_folder
+            "Giriş qovluğu tapılmadı: "
+            + input_folder
         )
 
     for current_root, dirs, files in os.walk(input_folder):
@@ -451,14 +490,12 @@ def analyze_folder(input_folder, output_json):
                 seen.add(key)
                 all_items.append(item)
 
-    # ID-ləri ardıcıl yarat
     for index, item in enumerate(
         all_items,
         start=1
     ):
         item["id"] = index
 
-    # Kateqoriya statistikası
     categories = {}
 
     for item in all_items:
