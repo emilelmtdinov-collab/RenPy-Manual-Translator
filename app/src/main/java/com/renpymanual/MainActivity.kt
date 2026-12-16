@@ -1,4 +1,3 @@
-
 package com.renpymanual
 
 import android.content.Context
@@ -23,6 +22,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+
+// =====================================================
+// RENPY TEXT MODEL
+// =====================================================
+
+data class RenPyText(
+    val id: Int,
+    val file: String,
+    val line: Int,
+    val original: String,
+    val speaker: String = "",
+    val category: String = "Oyun menyuları"
+)
+
+// =====================================================
+// MAIN ACTIVITY
+// =====================================================
 
 class MainActivity : ComponentActivity() {
 
@@ -119,7 +135,11 @@ private fun analyzeWithPython(
                 file = item.getString("file"),
                 line = item.getInt("line"),
                 original = item.getString("original"),
-                speaker = item.optString("speaker", "")
+                speaker = item.optString("speaker", ""),
+                category = item.optString(
+                    "category",
+                    "Oyun menyuları"
+                )
             )
         )
     }
@@ -128,7 +148,7 @@ private fun analyzeWithPython(
 }
 
 // =====================================================
-// RPYc DECOMPILER
+// RPYC DECOMPILER
 // =====================================================
 
 private fun decompileRpyc(
