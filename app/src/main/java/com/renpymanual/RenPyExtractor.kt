@@ -6,7 +6,8 @@ data class RenPyText(
     val file: String,
     val line: Int,
     val original: String,
-    val speaker: String
+    val speaker: String,
+    val category: String = "Oyun menyuları"
 )
 
 object RenPyExtractor {
@@ -50,6 +51,8 @@ object RenPyExtractor {
                     continue
                 }
 
+                val category = classifyCategory(fileName)
+
                 val dialogue = dialogueRegex.matchEntire(line)
 
                 if (dialogue != null) {
@@ -64,7 +67,8 @@ object RenPyExtractor {
                                 file = fileName,
                                 line = index + 1,
                                 original = original,
-                                speaker = speaker
+                                speaker = speaker,
+                                category = category
                             )
                         )
                     }
@@ -85,7 +89,8 @@ object RenPyExtractor {
                                 file = fileName,
                                 line = index + 1,
                                 original = original,
-                                speaker = ""
+                                speaker = "",
+                                category = category
                             )
                         )
                     }
@@ -94,6 +99,24 @@ object RenPyExtractor {
         }
 
         return results
+    }
+
+    private fun classifyCategory(fileName: String): String {
+
+        return when {
+            fileName.contains("x-renpy", ignoreCase = true) ->
+                "Ren'Py sistem mətnləri"
+
+            fileName.contains("x-chapters", ignoreCase = true) ->
+                "Oyun mətni"
+
+            fileName.contains("x-screens", ignoreCase = true) ||
+            fileName.endsWith("screens.rpy", ignoreCase = true) ->
+                "Oyun menyuları"
+
+            else ->
+                "Oyun menyuları"
+        }
     }
 
     private fun isTranslatable(text: String): Boolean {
