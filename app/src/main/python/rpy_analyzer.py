@@ -1,11 +1,11 @@
-
 import os
 import re
 import json
 import traceback
 
-VERSION = 6
+VERSION = 7
 
+# Ren'Py dəyişənləri və format kodları
 PLACEHOLDER_RE = re.compile(
     r"\[[^\]]+\]|\{[^{}]*\}"
 )
@@ -34,7 +34,8 @@ CODE_PREFIX_RE = re.compile(
     r"modal|tag|has|fixed|hbox|vbox|frame|viewport|"
     r"grid|side|input|bar|vbar|hotspot|imagemap|"
     r"drag|draggroup|mousearea|imagebutton|"
-    r"keymap|config|persistent)\b"
+    r"keymap|config|persistent|text|textbutton|"
+    r"button|label)\b"
 )
 
 INVALID_SPEAKERS = {
@@ -44,7 +45,8 @@ INVALID_SPEAKERS = {
     "voice", "image", "define", "default", "init",
     "python", "screen", "use", "style", "transform",
     "add", "on", "key", "timer", "action", "sensitive",
-    "selected", "at", "zorder", "modal", "tag", "has"
+    "selected", "at", "zorder", "modal", "tag", "has",
+    "text", "textbutton", "button"
 }
 
 MENU_RE = re.compile(
@@ -66,40 +68,38 @@ TRANSLATE_RE = re.compile(
 )
 
 
-def decode_text(value):
-    try:
-        return bytes(
-            value, "utf-8"
-        ).decode("unicode_escape")
-    except Exception:
-        return value
-
-
-def classify_category(file_path):
+def classify_category(file_path, item_type):
     """
-    Fayl yoluna əsasən 3 kateqoriyadan birini seçir.
+    Mətnin növünə və fayl yoluna görə kateqoriya seçir.
     """
 
     path = file_path.replace("\\", "/").lower()
 
-    if "/x-renpy/" in "/" + path or path.startswith("x-renpy/"):
+    # Ren'Py sistem mətnləri
+    if (
+        "x-renpy" in path
+        or "/renpy/common/" in "/" + path
+    ):
         return "Ren'Py sistem mətnləri"
 
+    # Kitabxana və texniki fayllar
     if (
-        "/x-chapters/" in "/" + path
-        or path.startswith("x-chapters/")
+        "x-libs" in path
+        or "/libraries/" in "/" + path
+        or "/library/" in "/" + path
     ):
-        return "Oyun mətni"
+        return "Digər mətnlər"
 
-    if (
-        "x-screens" in path
-        or "/screens.rpy" in path
-        or path.endswith("screens.rpy")
-    ):
+    # Menyu və interfeys
+    if item_type in ("menu", "screen_text", "ui_text"):
         return "Oyun menyuları"
 
-    # Digər oyun faylları üçün ilkin təsnifat
-    return "Oyun menyuları"
+    # Oyun dialoqları və narrasiya
+    if item_type in ("dialogue", "narration"):
+        return "Oyun mətni"
+
+    # Naməlum mətnləri menyu kimi göstərmə
+    return "Digər mətnlər"
 
 
 def has_letters(text):
@@ -147,6 +147,7 @@ def is_code_like(text):
 
 
 def is_translatable_text(text, allow_short=False):
+
     if not text:
         return False
 
@@ -180,6 +181,9 @@ def make_item(
     original,
     item_type
 ):
+
+    # UTF-8 mətnini unicode_escape ilə yenidən çevirmirik.
+    # Bu, café kimi sözlərin pozulmasının qarşısını alır.
     original = original.strip()
 
     allow_short = item_type in (
@@ -199,7 +203,10 @@ def make_item(
         "original": original,
         "translated": "",
         "type": item_type,
-        "category": classify_category(file_path)
+        "category": classify_category(
+            file_path,
+            item_type
+        )
     }
 
 
@@ -208,6 +215,7 @@ def get_indent(line):
 
 
 def analyze_file(file_path, root_folder):
+
     results = []
 
     relative_path = os.path.relpath(
@@ -242,12 +250,16 @@ def analyze_file(file_path, root_folder):
 
         indent = get_indent(line)
 
+        # Kod bloklarını ötür
         if skip_indent is not None:
+
             if indent > skip_indent:
                 continue
+
             skip_indent = None
 
         if current_block != "normal":
+
             if indent <= block_indent:
                 current_block = "normal"
 
@@ -255,26 +267,38 @@ def analyze_file(file_path, root_folder):
             skip_indent = indent
             continue
 
-        if re.match(r"^screen\s+\S+.*:$", stripped):
+        # Screen bloku
+        if re.match(
+            r"^screen\s+\S+.*:$",
+            stripped
+        ):
             current_block = "screen"
             block_indent = indent
             continue
 
+        # Menu bloku
         if stripped == "menu:":
             current_block = "menu"
             block_indent = indent
             continue
 
-        if re.match(r"^label\s+\S+.*:$", stripped):
+        # Label bloku
+        if re.match(
+            r"^label\s+\S+.*:$",
+            stripped
+        ):
             current_block = "normal"
             block_indent = indent
             continue
 
+        # MENU TEXT
         if current_block == "menu":
+
             match = MENU_RE.match(line)
 
             if match:
-                text = decode_text(match.group(2))
+
+                text = match.group(2)
 
                 item = make_item(
                     relative_path,
@@ -289,16 +313,18 @@ def analyze_file(file_path, root_folder):
 
                 continue
 
+        # SCREEN TEXT
         if current_block == "screen":
 
             match = SCREEN_TEXT_RE.match(line)
 
             if match:
+
                 item = make_item(
                     relative_path,
                     line_number,
                     match.group(1),
-                    decode_text(match.group(2)),
+                    match.group(2),
                     "screen_text"
                 )
 
@@ -310,11 +336,12 @@ def analyze_file(file_path, root_folder):
             match = TRANSLATE_RE.search(line)
 
             if match:
+
                 item = make_item(
                     relative_path,
                     line_number,
                     "",
-                    decode_text(match.group(1)),
+                    match.group(1),
                     "ui_text"
                 )
 
@@ -325,14 +352,16 @@ def analyze_file(file_path, root_folder):
 
             continue
 
+        # TRANSLATE TEXT
         match = TRANSLATE_RE.search(line)
 
         if match:
+
             item = make_item(
                 relative_path,
                 line_number,
                 "",
-                decode_text(match.group(1)),
+                match.group(1),
                 "ui_text"
             )
 
@@ -341,18 +370,21 @@ def analyze_file(file_path, root_folder):
 
             continue
 
+        # KOD SƏTRLƏRİNİ ÖTÜR
         if is_code_like(stripped):
             continue
 
+        # DIALOGUE / NARRATION
         match = DIALOGUE_RE.match(line)
 
         if match:
+
             speaker = match.group(1) or ""
 
             if speaker.lower() in INVALID_SPEAKERS:
                 continue
 
-            text = decode_text(match.group(3))
+            text = match.group(3)
 
             item_type = (
                 "dialogue" if speaker
@@ -385,12 +417,12 @@ def analyze_folder(input_folder, output_json):
 
     for current_root, dirs, files in os.walk(input_folder):
 
-        dirs[:] = [
+        dirs[:] = sorted([
             d for d in dirs
             if d.lower() not in SKIP_DIRS
-        ]
+        ])
 
-        for filename in files:
+        for filename in sorted(files):
 
             if not filename.lower().endswith(".rpy"):
                 continue
@@ -419,15 +451,28 @@ def analyze_folder(input_folder, output_json):
                 seen.add(key)
                 all_items.append(item)
 
+    # ID-ləri ardıcıl yarat
     for index, item in enumerate(
         all_items,
         start=1
     ):
         item["id"] = index
 
+    # Kateqoriya statistikası
+    categories = {}
+
+    for item in all_items:
+
+        category = item["category"]
+
+        categories[category] = (
+            categories.get(category, 0) + 1
+        )
+
     output = {
         "version": VERSION,
         "total": len(all_items),
+        "categories": categories,
         "translations": all_items
     }
 
@@ -460,10 +505,12 @@ def main():
     import sys
 
     if len(sys.argv) < 3:
+
         print(
             "İstifadə: python rpy_analyzer.py "
             "input_folder output.json"
         )
+
         return
 
     result = analyze_folder(
@@ -474,16 +521,12 @@ def main():
     print("Version:", VERSION)
     print("Tapılan mətn:", result["total"])
 
-    categories = {}
+    for category, count in result["categories"].items():
 
-    for item in result["translations"]:
-        category = item["category"]
-        categories[category] = (
-            categories.get(category, 0) + 1
+        print(
+            category + ":",
+            count
         )
-
-    for category, count in categories.items():
-        print(category + ":", count)
 
 
 if __name__ == "__main__":
