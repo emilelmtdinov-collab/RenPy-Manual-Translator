@@ -428,9 +428,9 @@ fun TranslatorScreen() {
                             }
 
                             val texts = withContext(
-                                Dispatchers.Default
-                            ) {
-                                RenPyExtractor.extract(allFiles)
+    Dispatchers.IO
+) {
+    analyzeWithPython(context, allFiles)
                             }
 
                             gameRootDir = game.rootDir
