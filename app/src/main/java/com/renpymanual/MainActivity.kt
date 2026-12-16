@@ -1,6 +1,6 @@
 
 package com.renpymanual
-
+import org.json.JSONObject
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +29,92 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
+                
+private fun analyzeWithPython(
+    context: android.content.Context,
+    files: Map<String, String>
+): List<RenPyText> {
+
+    if (!Python.isStarted()) {
+        Python.start(AndroidPlatform(context))
+    }
+
+    val inputFolder = File(
+        context.cacheDir,
+        "python_analyzer_input"
+    )
+
+    if (inputFolder.exists()) {
+        inputFolder.deleteRecursively()
+    }
+
+    inputFolder.mkdirs()
+
+    // RPY fayllarini Python analizatoru ucun yaz
+    for ((relativePath, content) in files) {
+
+        val outputFile = File(inputFolder, relativePath)
+
+        val canonicalRoot = inputFolder.canonicalFile
+        val canonicalFile = outputFile.canonicalFile
+
+        if (!canonicalFile.toPath().startsWith(canonicalRoot.toPath())) {
+            continue
+        }
+
+        outputFile.parentFile?.mkdirs()
+
+        outputFile.writeText(
+            content,
+            Charsets.UTF_8
+        )
+    }
+
+    val jsonFile = File(
+        context.cacheDir,
+        "translation_data.json"
+    )
+
+    val python = Python.getInstance()
+
+    val module = python.getModule("rpy_analyzer")
+
+    module.callAttr(
+        "analyze_folder",
+        inputFolder.absolutePath,
+        jsonFile.absolutePath
+    )
+
+    if (!jsonFile.exists()) {
+        throw Exception("Python JSON fayli yaratmadi.")
+    }
+
+    val json = JSONObject(
+        jsonFile.readText(Charsets.UTF_8)
+    )
+
+    val array = json.getJSONArray("translations")
+
+    val result = mutableListOf<RenPyText>()
+
+    for (i in 0 until array.length()) {
+
+        val item = array.getJSONObject(i)
+
+        result.add(
+            RenPyText(
+                id = item.getInt("id"),
+                file = item.getString("file"),
+                line = item.getInt("line"),
+                original = item.getString("original"),
+                speaker = item.optString("speaker", "")
+            )
+        )
+    }
+
+    return result
+}
+
                 TranslatorScreen()
             }
         }
