@@ -1,9 +1,10 @@
+
 import os
 import re
 import json
 import traceback
 
-VERSION = 5
+VERSION = 6
 
 PLACEHOLDER_RE = re.compile(
     r"\[[^\]]+\]|\{[^{}]*\}"
@@ -72,6 +73,33 @@ def decode_text(value):
         ).decode("unicode_escape")
     except Exception:
         return value
+
+
+def classify_category(file_path):
+    """
+    Fayl yoluna əsasən 3 kateqoriyadan birini seçir.
+    """
+
+    path = file_path.replace("\\", "/").lower()
+
+    if "/x-renpy/" in "/" + path or path.startswith("x-renpy/"):
+        return "Ren'Py sistem mətnləri"
+
+    if (
+        "/x-chapters/" in "/" + path
+        or path.startswith("x-chapters/")
+    ):
+        return "Oyun mətni"
+
+    if (
+        "x-screens" in path
+        or "/screens.rpy" in path
+        or path.endswith("screens.rpy")
+    ):
+        return "Oyun menyuları"
+
+    # Digər oyun faylları üçün ilkin təsnifat
+    return "Oyun menyuları"
 
 
 def has_letters(text):
@@ -170,7 +198,8 @@ def make_item(
         "speaker": speaker or "",
         "original": original,
         "translated": "",
-        "type": item_type
+        "type": item_type,
+        "category": classify_category(file_path)
     }
 
 
@@ -213,7 +242,6 @@ def analyze_file(file_path, root_folder):
 
         indent = get_indent(line)
 
-        # Əvvəlki blokdan çıxış
         if skip_indent is not None:
             if indent > skip_indent:
                 continue
@@ -223,30 +251,25 @@ def analyze_file(file_path, root_folder):
             if indent <= block_indent:
                 current_block = "normal"
 
-        # Python, style və transform blokları
         if SKIP_BLOCK_RE.match(stripped):
             skip_indent = indent
             continue
 
-        # Screen blokunun başlanması
         if re.match(r"^screen\s+\S+.*:$", stripped):
             current_block = "screen"
             block_indent = indent
             continue
 
-        # Menu blokunun başlanması
         if stripped == "menu:":
             current_block = "menu"
             block_indent = indent
             continue
 
-        # Label başlanması
         if re.match(r"^label\s+\S+.*:$", stripped):
             current_block = "normal"
             block_indent = indent
             continue
 
-        # Menu seçimləri
         if current_block == "menu":
             match = MENU_RE.match(line)
 
@@ -266,7 +289,6 @@ def analyze_file(file_path, root_folder):
 
                 continue
 
-        # Screen mətnləri
         if current_block == "screen":
 
             match = SCREEN_TEXT_RE.match(line)
@@ -303,7 +325,6 @@ def analyze_file(file_path, root_folder):
 
             continue
 
-        # Ümumi tərcümə funksiyası
         match = TRANSLATE_RE.search(line)
 
         if match:
@@ -323,7 +344,6 @@ def analyze_file(file_path, root_folder):
         if is_code_like(stripped):
             continue
 
-        # Dialoq və hekayə
         match = DIALOGUE_RE.match(line)
 
         if match:
@@ -365,7 +385,6 @@ def analyze_folder(input_folder, output_json):
 
     for current_root, dirs, files in os.walk(input_folder):
 
-        # Assets qovluğu QƏTİYYƏN silinmir
         dirs[:] = [
             d for d in dirs
             if d.lower() not in SKIP_DIRS
@@ -454,6 +473,17 @@ def main():
 
     print("Version:", VERSION)
     print("Tapılan mətn:", result["total"])
+
+    categories = {}
+
+    for item in result["translations"]:
+        category = item["category"]
+        categories[category] = (
+            categories.get(category, 0) + 1
+        )
+
+    for category, count in categories.items():
+        print(category + ":", count)
 
 
 if __name__ == "__main__":
