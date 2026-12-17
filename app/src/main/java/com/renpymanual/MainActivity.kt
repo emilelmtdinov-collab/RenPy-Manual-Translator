@@ -182,8 +182,9 @@ fun TranslatorScreen() {
     var renpyVersion by remember {
         mutableStateOf("Bilmirəm")
     }
+
     var detectedRenPyVersion by remember {
-    mutableStateOf<String?>(null)
+        mutableStateOf<String?>(null)
     }
 
     var customVersion by remember {
@@ -220,6 +221,7 @@ fun TranslatorScreen() {
             translations = emptyMap()
 
             renpyVersion = "Bilmirəm"
+            detectedRenPyVersion = null
             customVersion = ""
 
             status = "Oyun seçildi"
@@ -392,6 +394,21 @@ fun TranslatorScreen() {
                                 GameArchiveManager.extractGame(context, uri)
                             }
 
+                            // AUTOMATIC VERSION DETECTION
+                            status = "Ren'Py versiyası yoxlanılır..."
+
+                            val detectedVersion = withContext(Dispatchers.IO) {
+                                RenPyVersionDetector.detect(game.rootDir)
+                            }
+
+                            detectedRenPyVersion = detectedVersion
+
+                            if (!detectedVersion.isNullOrBlank()) {
+                                if (renpyVersion == "Bilmirəm") {
+                                    renpyVersion = detectedVersion
+                                }
+                            }
+
                             val allFiles = game.rpyFiles.toMutableMap()
 
                             if (game.rpycFiles.isNotEmpty()) {
@@ -476,6 +493,12 @@ fun TranslatorScreen() {
             HorizontalDivider()
 
             Text("Seçilmiş Ren'Py versiyası: $renpyVersion")
+
+            Text(
+                "Avtomatik aşkarlanan versiya: " +
+                    (detectedRenPyVersion ?: "Tapılmadı")
+            )
+
             Text("Tapılan mətn: ${extractedTexts.size}")
             Text("Tərcümə olunan mətn: ${translations.size}")
 
