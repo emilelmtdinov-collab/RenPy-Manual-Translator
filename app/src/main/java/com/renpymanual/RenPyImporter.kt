@@ -1,6 +1,11 @@
+
 package com.renpymanual
 
 object RenPyImporter {
+
+    private val placeholderRegex = Regex(
+        """\[[^\]]+\]|\{[^{}]*\}"""
+    )
 
     fun applyTranslations(
         originalFiles: Map<String, String>,
@@ -23,6 +28,14 @@ object RenPyImporter {
 
                 if (translated.isBlank()) continue
 
+                // Placeholder və format işarələrini yoxla
+                if (!placeholdersMatch(
+                    entry.original,
+                    translated
+                )) {
+                    continue
+                }
+
                 val lines = content.split("\n").toMutableList()
                 val index = entry.line - 1
 
@@ -30,8 +43,10 @@ object RenPyImporter {
 
                 val line = lines[index]
 
-                val match = findQuotedText(line, entry.original)
-                    ?: continue
+                val match = findQuotedText(
+                    line,
+                    entry.original
+                ) ?: continue
 
                 val escaped = escapeRenPyString(
                     translated,
@@ -50,6 +65,27 @@ object RenPyImporter {
         }
 
         return result
+    }
+
+    // Placeholder-lərin eyni olub-olmadığını yoxlayır
+    private fun placeholdersMatch(
+        original: String,
+        translated: String
+    ): Boolean {
+
+        val originalTokens = placeholderRegex
+            .findAll(original)
+            .map { it.value }
+            .toList()
+            .sorted()
+
+        val translatedTokens = placeholderRegex
+            .findAll(translated)
+            .map { it.value }
+            .toList()
+            .sorted()
+
+        return originalTokens == translatedTokens
     }
 
     private data class TextMatch(
@@ -96,9 +132,9 @@ object RenPyImporter {
 
                         if (value == original) {
                             return TextMatch(
-                                start = start,
-                                end = end,
-                                quote = quote
+                                start,
+                                end,
+                                quote
                             )
                         }
                     }
