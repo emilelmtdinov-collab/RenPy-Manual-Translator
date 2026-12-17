@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
@@ -236,6 +237,34 @@ fun TranslatorScreen() {
     }
 
     // =================================================
+    // REN'PY VERSION SELECTION
+    // =================================================
+
+    var renpyVersion by remember {
+        mutableStateOf("Bilmirəm")
+    }
+
+    var showVersionDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var customVersion by remember {
+        mutableStateOf("")
+    }
+
+    val versions = listOf(
+        "Ren'Py 6.x",
+        "Ren'Py 7.x",
+        "Ren'Py 8.0.x",
+        "Ren'Py 8.1.x",
+        "Ren'Py 8.2.x",
+        "Ren'Py 8.3.x",
+        "Ren'Py 8.4.x",
+        "Digər",
+        "Bilmirəm"
+    )
+
+    // =================================================
     // GAME PICKER
     // =================================================
 
@@ -245,10 +274,21 @@ fun TranslatorScreen() {
 
         gameUri = uri
 
-        status = if (uri != null) {
-            "Oyun seçildi"
+        if (uri != null) {
+
+            gameRootDir = null
+            originalFiles = emptyMap()
+            extractedTexts = emptyList()
+            translations = emptyMap()
+
+            renpyVersion = "Bilmirəm"
+            customVersion = ""
+
+            status = "Oyun seçildi. Ren'Py versiyasını seç."
+
         } else {
-            "Oyun seçilmədi"
+
+            status = "Oyun seçilmədi"
         }
     }
 
@@ -295,7 +335,7 @@ fun TranslatorScreen() {
     }
 
     // =================================================
-    // EXCEL IMPORT - DÜZƏLDİLMİŞ
+    // EXCEL IMPORT
     // =================================================
 
     val excelPicker = rememberLauncherForActivityResult(
@@ -441,6 +481,20 @@ fun TranslatorScreen() {
                 Text("1. Oyun APK / ZIP seç")
             }
 
+            // REN'PY VERSION BUTTON
+
+            Button(
+                enabled = gameUri != null && !loading,
+
+                onClick = {
+                    showVersionDialog = true
+                },
+
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ren'Py versiyasını seç: $renpyVersion")
+            }
+
             // 2. EXTRACT TEXTS
 
             Button(
@@ -578,13 +632,11 @@ fun TranslatorScreen() {
 
             HorizontalDivider()
 
-            Text(
-                "Tapılan mətn: ${extractedTexts.size}"
-            )
+            Text("Seçilmiş Ren'Py versiyası: $renpyVersion")
 
-            Text(
-                "Tərcümə olunan mətn: ${translations.size}"
-            )
+            Text("Tapılan mətn: ${extractedTexts.size}")
+
+            Text("Tərcümə olunan mətn: ${translations.size}")
 
             if (loading) {
                 CircularProgressIndicator()
@@ -592,5 +644,105 @@ fun TranslatorScreen() {
 
             Text("Vəziyyət: $status")
         }
+    }
+
+    // =================================================
+    // VERSION DIALOG
+    // =================================================
+
+    if (showVersionDialog) {
+
+        AlertDialog(
+
+            onDismissRequest = {
+                showVersionDialog = false
+            },
+
+            title = {
+                Text("Ren'Py versiyasını seç")
+            },
+
+            text = {
+
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+
+                    versions.forEach { version ->
+
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+
+                            RadioButton(
+                                selected = renpyVersion == version,
+
+                                onClick = {
+                                    renpyVersion = version
+                                }
+                            )
+
+                            Text(version)
+                        }
+                    }
+
+                    if (renpyVersion == "Digər") {
+
+                        OutlinedTextField(
+                            value = customVersion,
+
+                            onValueChange = {
+                                customVersion = it
+                            },
+
+                            label = {
+                                Text("Dəqiq versiya")
+                            },
+
+                            placeholder = {
+                                Text("Məsələn: 7.4.11")
+                            },
+
+                            singleLine = true
+                        )
+                    }
+                }
+            },
+
+            confirmButton = {
+
+                TextButton(
+                    onClick = {
+
+                        if (renpyVersion == "Digər") {
+
+                            if (customVersion.isNotBlank()) {
+
+                                renpyVersion =
+                                    "Ren'Py ${customVersion.trim()}"
+                            }
+                        }
+
+                        showVersionDialog = false
+                    }
+                ) {
+                    Text("Təsdiqlə")
+                }
+            },
+
+            dismissButton = {
+
+                TextButton(
+                    onClick = {
+                        showVersionDialog = false
+                    }
+                ) {
+                    Text("Ləğv et")
+                }
+            }
+        )
     }
 }
