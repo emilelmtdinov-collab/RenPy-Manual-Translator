@@ -182,6 +182,9 @@ fun TranslatorScreen() {
     var renpyVersion by remember {
         mutableStateOf("Bilmirəm")
     }
+    var detectedRenPyVersion by remember {
+    mutableStateOf<String?>(null)
+    }
 
     var customVersion by remember {
         mutableStateOf("")
