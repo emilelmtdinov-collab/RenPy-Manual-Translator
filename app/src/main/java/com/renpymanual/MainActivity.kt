@@ -103,7 +103,7 @@ private fun analyzeWithPython(
     )
 
     if (!jsonFile.exists()) {
-        throw Exception("Python JSON fayli yaratmadi.")
+        throw Exception("Python JSON fayli yaratmadı.")
     }
 
     val json = JSONObject(
@@ -235,7 +235,9 @@ fun TranslatorScreen() {
         mutableStateOf(false)
     }
 
+    // =================================================
     // GAME PICKER
+    // =================================================
 
     val gamePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -250,7 +252,9 @@ fun TranslatorScreen() {
         }
     }
 
+    // =================================================
     // EXCEL EXPORT
+    // =================================================
 
     val excelSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(
@@ -290,7 +294,9 @@ fun TranslatorScreen() {
         }
     }
 
-    // EXCEL IMPORT
+    // =================================================
+    // EXCEL IMPORT - DÜZƏLDİLMİŞ
+    // =================================================
 
     val excelPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -300,6 +306,7 @@ fun TranslatorScreen() {
             scope.launch {
                 try {
                     loading = true
+                    status = "Excel oxunur..."
 
                     val result = withContext(Dispatchers.IO) {
 
@@ -314,6 +321,7 @@ fun TranslatorScreen() {
                     }
 
                     translations = result
+
                     status = "${result.size} tərcümə oxundu."
 
                 } catch (e: Exception) {
@@ -327,7 +335,9 @@ fun TranslatorScreen() {
         }
     }
 
+    // =================================================
     // ZIP EXPORT
+    // =================================================
 
     val zipSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(
@@ -386,7 +396,9 @@ fun TranslatorScreen() {
         }
     }
 
+    // =================================================
     // USER INTERFACE
+    // =================================================
 
     Scaffold { padding ->
 
@@ -409,7 +421,7 @@ fun TranslatorScreen() {
 
             HorizontalDivider()
 
-            // SELECT GAME
+            // 1. SELECT GAME
 
             Button(
                 enabled = !loading,
@@ -426,10 +438,10 @@ fun TranslatorScreen() {
 
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Oyun APK / ZIP seç")
+                Text("1. Oyun APK / ZIP seç")
             }
 
-            // EXTRACT TEXTS
+            // 2. EXTRACT TEXTS
 
             Button(
                 enabled = gameUri != null && !loading,
@@ -511,10 +523,10 @@ fun TranslatorScreen() {
 
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Mətnləri çıxart")
+                Text("2. Mətnləri çıxart")
             }
 
-            // CREATE EXCEL
+            // 3. CREATE EXCEL
 
             Button(
                 enabled = extractedTexts.isNotEmpty() && !loading,
@@ -527,28 +539,26 @@ fun TranslatorScreen() {
 
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Excel yarat")
+                Text("3. Excel yarat")
             }
 
-            // IMPORT TRANSLATIONS
+            // 4. IMPORT EXCEL
 
             Button(
                 enabled = !loading,
 
                 onClick = {
                     excelPicker.launch(
-                        arrayOf(
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        )
+                        arrayOf("*/*")
                     )
                 },
 
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Tərcümə Excel-ini seç")
+                Text("4. Tərcümə Excel-ini seç")
             }
 
-            // CREATE TRANSLATED ZIP
+            // 5. CREATE TRANSLATED ZIP
 
             Button(
                 enabled = gameRootDir != null &&
@@ -563,7 +573,7 @@ fun TranslatorScreen() {
 
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Tərcümə olunmuş oyunu ZIP saxla")
+                Text("5. Tərcümə olunmuş oyunu ZIP saxla")
             }
 
             HorizontalDivider()
