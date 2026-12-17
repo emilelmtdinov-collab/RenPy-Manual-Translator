@@ -25,15 +25,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-// =====================================================
-// MAIN ACTIVITY
-// =====================================================
-
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             MaterialTheme {
                 TranslatorScreen()
@@ -41,10 +35,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-// =====================================================
-// PYTHON ANALYZER
-// =====================================================
 
 private fun analyzeWithPython(
     context: Context,
@@ -55,19 +45,12 @@ private fun analyzeWithPython(
         Python.start(AndroidPlatform(context))
     }
 
-    val inputFolder = File(
-        context.cacheDir,
-        "python_analyzer_input"
-    )
+    val inputFolder = File(context.cacheDir, "python_analyzer_input")
 
-    if (inputFolder.exists()) {
-        inputFolder.deleteRecursively()
-    }
-
+    if (inputFolder.exists()) inputFolder.deleteRecursively()
     inputFolder.mkdirs()
 
     for ((relativePath, content) in files) {
-
         val outputFile = File(inputFolder, relativePath)
 
         val canonicalRoot = inputFolder.canonicalFile
@@ -78,21 +61,11 @@ private fun analyzeWithPython(
         }
 
         outputFile.parentFile?.mkdirs()
-
-        outputFile.writeText(
-            content,
-            Charsets.UTF_8
-        )
+        outputFile.writeText(content, Charsets.UTF_8)
     }
 
-    val jsonFile = File(
-        context.cacheDir,
-        "translation_data.json"
-    )
-
-    if (jsonFile.exists()) {
-        jsonFile.delete()
-    }
+    val jsonFile = File(context.cacheDir, "translation_data.json")
+    if (jsonFile.exists()) jsonFile.delete()
 
     val python = Python.getInstance()
     val module = python.getModule("rpy_analyzer")
@@ -107,15 +80,11 @@ private fun analyzeWithPython(
         throw Exception("Python JSON fayli yaratmadı.")
     }
 
-    val json = JSONObject(
-        jsonFile.readText(Charsets.UTF_8)
-    )
-
+    val json = JSONObject(jsonFile.readText(Charsets.UTF_8))
     val array = json.getJSONArray("translations")
     val result = mutableListOf<RenPyText>()
 
     for (i in 0 until array.length()) {
-
         val item = array.getJSONObject(i)
 
         result.add(
@@ -136,10 +105,6 @@ private fun analyzeWithPython(
     return result
 }
 
-// =====================================================
-// RPYC DECOMPILER
-// =====================================================
-
 private fun decompileRpyc(
     context: Context,
     inputFolder: File
@@ -149,15 +114,9 @@ private fun decompileRpyc(
         Python.start(AndroidPlatform(context))
     }
 
-    val outputFolder = File(
-        context.cacheDir,
-        "renpy_decompiled"
-    )
+    val outputFolder = File(context.cacheDir, "renpy_decompiled")
 
-    if (outputFolder.exists()) {
-        outputFolder.deleteRecursively()
-    }
-
+    if (outputFolder.exists()) outputFolder.deleteRecursively()
     outputFolder.mkdirs()
 
     val python = Python.getInstance()
@@ -180,13 +139,10 @@ private fun decompileRpyc(
             it.isFile && it.extension.equals("rpy", true)
         }
         .forEach { file ->
-
             val relativePath = file.relativeTo(outputFolder)
                 .invariantSeparatorsPath
 
-            files[relativePath] = file.readText(
-                Charsets.UTF_8
-            )
+            files[relativePath] = file.readText(Charsets.UTF_8)
         }
 
     if (files.isEmpty()) {
@@ -198,23 +154,14 @@ private fun decompileRpyc(
     return Pair(result, files)
 }
 
-// =====================================================
-// MAIN TRANSLATOR SCREEN
-// =====================================================
-
 @Composable
 fun TranslatorScreen() {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var gameUri by remember {
-        mutableStateOf<Uri?>(null)
-    }
-
-    var gameRootDir by remember {
-        mutableStateOf<File?>(null)
-    }
+    var gameUri by remember { mutableStateOf<Uri?>(null) }
+    var gameRootDir by remember { mutableStateOf<File?>(null) }
 
     var originalFiles by remember {
         mutableStateOf<Map<String, String>>(emptyMap())
@@ -228,28 +175,20 @@ fun TranslatorScreen() {
         mutableStateOf<Map<Int, String>>(emptyMap())
     }
 
-    var status by remember {
-        mutableStateOf("Hazırdır")
-    }
+    var status by remember { mutableStateOf("Hazırdır") }
+    var loading by remember { mutableStateOf(false) }
 
-    var loading by remember {
-        mutableStateOf(false)
-    }
-
-    // =================================================
-    // REN'PY VERSION SELECTION
-    // =================================================
-
+    // REN'PY VERSION
     var renpyVersion by remember {
         mutableStateOf("Bilmirəm")
     }
 
-    var showVersionDialog by remember {
-        mutableStateOf(false)
-    }
-
     var customVersion by remember {
         mutableStateOf("")
+    }
+
+    var showVersionDialog by remember {
+        mutableStateOf(false)
     }
 
     val versions = listOf(
@@ -264,10 +203,7 @@ fun TranslatorScreen() {
         "Bilmirəm"
     )
 
-    // =================================================
     // GAME PICKER
-    // =================================================
-
     val gamePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -275,7 +211,6 @@ fun TranslatorScreen() {
         gameUri = uri
 
         if (uri != null) {
-
             gameRootDir = null
             originalFiles = emptyMap()
             extractedTexts = emptyList()
@@ -284,18 +219,13 @@ fun TranslatorScreen() {
             renpyVersion = "Bilmirəm"
             customVersion = ""
 
-            status = "Oyun seçildi. Ren'Py versiyasını seç."
-
+            status = "Oyun seçildi"
         } else {
-
             status = "Oyun seçilmədi"
         }
     }
 
-    // =================================================
     // EXCEL EXPORT
-    // =================================================
-
     val excelSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -310,23 +240,13 @@ fun TranslatorScreen() {
                     withContext(Dispatchers.IO) {
                         context.contentResolver
                             .openOutputStream(uri)?.use {
-
-                                ExcelManager.createExcel(
-                                    extractedTexts,
-                                    it
-                                )
-
-                            } ?: throw Exception(
-                            "Excel yaradıla bilmədi."
-                        )
+                                ExcelManager.createExcel(extractedTexts, it)
+                            } ?: throw Exception("Excel yaradıla bilmədi.")
                     }
 
                     status = "Excel yaradıldı!"
-
                 } catch (e: Exception) {
-
                     status = "Excel xətası: ${e.message}"
-
                 } finally {
                     loading = false
                 }
@@ -334,10 +254,7 @@ fun TranslatorScreen() {
         }
     }
 
-    // =================================================
     // EXCEL IMPORT
-    // =================================================
-
     val excelPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -349,25 +266,16 @@ fun TranslatorScreen() {
                     status = "Excel oxunur..."
 
                     val result = withContext(Dispatchers.IO) {
-
                         context.contentResolver
                             .openInputStream(uri)?.use {
-
                                 ExcelManager.readTranslations(it)
-
-                            } ?: throw Exception(
-                            "Excel açıla bilmədi."
-                        )
+                            } ?: throw Exception("Excel açıla bilmədi.")
                     }
 
                     translations = result
-
                     status = "${result.size} tərcümə oxundu."
-
                 } catch (e: Exception) {
-
                     status = "Excel xətası: ${e.message}"
-
                 } finally {
                     loading = false
                 }
@@ -375,14 +283,9 @@ fun TranslatorScreen() {
         }
     }
 
-    // =================================================
     // ZIP EXPORT
-    // =================================================
-
     val zipSaver = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(
-            "application/zip"
-        )
+        ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
 
         if (uri != null) {
@@ -392,14 +295,9 @@ fun TranslatorScreen() {
                     status = "Tərcümələr oyuna tətbiq edilir..."
 
                     val root = gameRootDir
-                        ?: throw Exception(
-                            "Əvvəlcə oyun seçilməlidir."
-                        )
+                        ?: throw Exception("Əvvəlcə oyun seçilməlidir.")
 
-                    val translatedFiles = withContext(
-                        Dispatchers.Default
-                    ) {
-
+                    val translatedFiles = withContext(Dispatchers.Default) {
                         RenPyImporter.applyTranslations(
                             originalFiles,
                             extractedTexts,
@@ -408,37 +306,25 @@ fun TranslatorScreen() {
                     }
 
                     withContext(Dispatchers.IO) {
-
                         context.contentResolver
                             .openOutputStream(uri)?.use {
-
                                 GameArchiveWriter.createTranslatedZip(
                                     root,
                                     translatedFiles,
                                     it
                                 )
-
-                            } ?: throw Exception(
-                            "ZIP yaradıla bilmədi."
-                        )
+                            } ?: throw Exception("ZIP yaradıla bilmədi.")
                     }
 
                     status = "Tərcümə olunmuş ZIP yaradıldı!"
-
                 } catch (e: Exception) {
-
                     status = "ZIP xətası: ${e.message}"
-
                 } finally {
                     loading = false
                 }
             }
         }
     }
-
-    // =================================================
-    // USER INTERFACE
-    // =================================================
 
     Scaffold { padding ->
 
@@ -448,7 +334,6 @@ fun TranslatorScreen() {
                 .padding(padding)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
-
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
@@ -458,14 +343,11 @@ fun TranslatorScreen() {
             )
 
             Text("English → Turkish")
-
             HorizontalDivider()
 
             // 1. SELECT GAME
-
             Button(
                 enabled = !loading,
-
                 onClick = {
                     gamePicker.launch(
                         arrayOf(
@@ -475,31 +357,25 @@ fun TranslatorScreen() {
                         )
                     )
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("1. Oyun APK / ZIP seç")
             }
 
-            // REN'PY VERSION BUTTON
-
+            // VERSION BUTTON
             Button(
                 enabled = gameUri != null && !loading,
-
                 onClick = {
                     showVersionDialog = true
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Ren'Py versiyasını seç: $renpyVersion")
             }
 
             // 2. EXTRACT TEXTS
-
             Button(
                 enabled = gameUri != null && !loading,
-
                 onClick = {
 
                     val uri = gameUri ?: return@Button
@@ -510,31 +386,19 @@ fun TranslatorScreen() {
                             status = "Oyun arxivdən çıxarılır..."
 
                             val game = withContext(Dispatchers.IO) {
-
-                                GameArchiveManager.extractGame(
-                                    context,
-                                    uri
-                                )
+                                GameArchiveManager.extractGame(context, uri)
                             }
 
                             val allFiles = game.rpyFiles.toMutableMap()
 
                             if (game.rpycFiles.isNotEmpty()) {
-
                                 status = ".rpyc faylları dekompilyasiya edilir..."
 
-                                val decompiled = withContext(
-                                    Dispatchers.IO
-                                ) {
-
-                                    decompileRpyc(
-                                        context,
-                                        game.rootDir
-                                    )
+                                val decompiled = withContext(Dispatchers.IO) {
+                                    decompileRpyc(context, game.rootDir)
                                 }
 
                                 allFiles.putAll(decompiled.second)
-
                                 status = decompiled.first
                             }
 
@@ -546,14 +410,8 @@ fun TranslatorScreen() {
 
                             status = "Ren'Py mətnləri analiz edilir..."
 
-                            val texts = withContext(
-                                Dispatchers.IO
-                            ) {
-
-                                analyzeWithPython(
-                                    context,
-                                    allFiles
-                                )
+                            val texts = withContext(Dispatchers.IO) {
+                                analyzeWithPython(context, allFiles)
                             }
 
                             gameRootDir = game.rootDir
@@ -566,65 +424,47 @@ fun TranslatorScreen() {
                                 ".rpyc faylları: ${game.rpycFiles.size}"
 
                         } catch (e: Exception) {
-
                             status = "Xəta: ${e.message}"
-
                         } finally {
                             loading = false
                         }
                     }
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("2. Mətnləri çıxart")
             }
 
             // 3. CREATE EXCEL
-
             Button(
                 enabled = extractedTexts.isNotEmpty() && !loading,
-
                 onClick = {
-                    excelSaver.launch(
-                        "RenPy_Translations.xlsx"
-                    )
+                    excelSaver.launch("RenPy_Translations.xlsx")
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("3. Excel yarat")
             }
 
             // 4. IMPORT EXCEL
-
             Button(
                 enabled = !loading,
-
                 onClick = {
-                    excelPicker.launch(
-                        arrayOf("*/*")
-                    )
+                    excelPicker.launch(arrayOf("*/*"))
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("4. Tərcümə Excel-ini seç")
             }
 
             // 5. CREATE TRANSLATED ZIP
-
             Button(
                 enabled = gameRootDir != null &&
-                        translations.isNotEmpty() &&
-                        !loading,
-
+                    translations.isNotEmpty() &&
+                    !loading,
                 onClick = {
-                    zipSaver.launch(
-                        "RenPy_Translated_Game.zip"
-                    )
+                    zipSaver.launch("RenPy_Translated_Game.zip")
                 },
-
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("5. Tərcümə olunmuş oyunu ZIP saxla")
@@ -633,9 +473,7 @@ fun TranslatorScreen() {
             HorizontalDivider()
 
             Text("Seçilmiş Ren'Py versiyası: $renpyVersion")
-
             Text("Tapılan mətn: ${extractedTexts.size}")
-
             Text("Tərcümə olunan mətn: ${translations.size}")
 
             if (loading) {
@@ -646,24 +484,16 @@ fun TranslatorScreen() {
         }
     }
 
-    // =================================================
     // VERSION DIALOG
-    // =================================================
-
     if (showVersionDialog) {
-
         AlertDialog(
-
             onDismissRequest = {
                 showVersionDialog = false
             },
-
             title = {
                 Text("Ren'Py versiyasını seç")
             },
-
             text = {
-
                 Column(
                     modifier = Modifier
                         .heightIn(max = 400.dp)
@@ -671,58 +501,46 @@ fun TranslatorScreen() {
                 ) {
 
                     versions.forEach { version ->
-
                         Row(
-                            verticalAlignment =
-                                Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-
                             RadioButton(
                                 selected = renpyVersion == version,
-
                                 onClick = {
                                     renpyVersion = version
                                 }
                             )
-
                             Text(version)
                         }
                     }
 
                     if (renpyVersion == "Digər") {
-
                         OutlinedTextField(
                             value = customVersion,
-
                             onValueChange = {
                                 customVersion = it
                             },
-
                             label = {
                                 Text("Dəqiq versiya")
                             },
-
                             placeholder = {
                                 Text("Məsələn: 7.4.11")
                             },
-
                             singleLine = true
                         )
                     }
                 }
             },
-
             confirmButton = {
-
                 TextButton(
                     onClick = {
 
                         if (renpyVersion == "Digər") {
-
                             if (customVersion.isNotBlank()) {
-
                                 renpyVersion =
                                     "Ren'Py ${customVersion.trim()}"
+                            } else {
+                                renpyVersion = "Bilmirəm"
                             }
                         }
 
@@ -732,9 +550,7 @@ fun TranslatorScreen() {
                     Text("Təsdiqlə")
                 }
             },
-
             dismissButton = {
-
                 TextButton(
                     onClick = {
                         showVersionDialog = false
