@@ -1,0 +1,68 @@
+
+package com.renpymanual
+
+import java.io.File
+
+object RenPyVersionDetector {
+
+    fun detect(rootDir: File): String? {
+
+        if (!rootDir.exists() || !rootDir.isDirectory) {
+            return null
+        }
+
+        val patterns = listOf(
+            Regex(
+                """(?i)ren['"]?py[\s_-]*version\s*[:=]\s*["']?(\d+\.\d+(?:\.\d+)?)"""
+            ),
+            Regex(
+                """(?i)version\s*[:=]\s*["']?(\d+\.\d+\.\d+)"""
+            ),
+            Regex(
+                """(?i)renpy[_\s-]*(\d+\.\d+(?:\.\d+)?)"""
+            )
+        )
+
+        val candidates = rootDir.walkTopDown()
+            .filter { file ->
+                file.isFile &&
+                    (
+                        file.extension.equals("py", true) ||
+                        file.extension.equals("txt", true) ||
+                        file.extension.equals("json", true) ||
+                        file.extension.equals("rpy", true)
+                    )
+            }
+            .take(300)
+            .toList()
+
+        for (file in candidates) {
+
+            val content = try {
+                file.readText(Charsets.UTF_8)
+            } catch (e: Exception) {
+                continue
+            }
+
+            for (pattern in patterns) {
+
+                val match = pattern.find(content)
+
+                if (match != null) {
+
+                    val version = match.groupValues[1]
+
+                    if (
+                        version.startsWith("6.") ||
+                        version.startsWith("7.") ||
+                        version.startsWith("8.")
+                    ) {
+                        return "Ren'Py $version"
+                    }
+                }
+            }
+        }
+
+        return null
+    }
+}
