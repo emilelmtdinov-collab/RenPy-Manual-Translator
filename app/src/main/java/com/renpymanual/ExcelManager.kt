@@ -126,9 +126,71 @@ object ExcelManager {
         workbook.close()
     }
 
-    fun readTranslations(
-        input: InputStream
-    ): Map<Int, String> {
+    
+fun readTranslations(
+    input: InputStream
+): Map<Int, String> {
+
+    val translations = mutableMapOf<Int, String>()
+
+    val workbook = WorkbookFactory.create(input)
+
+    try {
+        val sheet = workbook.getSheet("Translations")
+            ?: workbook.getSheetAt(0)
+
+        val header = sheet.getRow(0)
+            ?: throw Exception("Excel başlıq sətri tapılmadı.")
+
+        val translationColumn =
+            (0 until header.lastCellNum.toInt())
+                .firstOrNull { column ->
+
+                    header.getCell(column)
+                        ?.toString()
+                        ?.trim()
+                        ?.equals(
+                            "Translation (TR)",
+                            ignoreCase = true
+                        ) == true
+
+                } ?: throw Exception(
+                    "Translation (TR) sütunu tapılmadı."
+                )
+
+        for (rowIndex in 1..sheet.lastRowNum) {
+
+            val row = sheet.getRow(rowIndex)
+                ?: continue
+
+            val idCell = row.getCell(0)
+                ?: continue
+
+            // ID-ni həm mətn, həm rəqəm kimi oxu
+            val id = idCell.toString()
+                .trim()
+                .toDoubleOrNull()
+                ?.toInt()
+                ?: continue
+
+            val translated = row
+                .getCell(translationColumn)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+
+            if (translated.isNotEmpty()) {
+                translations[id] = translated
+            }
+        }
+
+    } finally {
+        workbook.close()
+    }
+
+    return translations
+}
+
 
         val translations = mutableMapOf<Int, String>()
 
